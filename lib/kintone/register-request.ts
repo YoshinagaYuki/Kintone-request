@@ -1,3 +1,4 @@
+import {isInventoryCreatedRequest} from '../notify/request-origin';
 import {resolveAdminStaff} from '@/lib/inventory/admin-staff';
 import {ensureStaffReview} from '@/lib/staff-review/server';
 import {requestDateSnapshot, applyRequestDates, assertTransferredDates, recordDateSnapshot} from "./request-dates";
@@ -356,6 +357,7 @@ async function registerRequestInternal(
   const sendNotifications = async () => {
     const {createAdminClient} = await import('../supabase/admin');
     const notificationDb = createAdminClient();
+    if(await isInventoryCreatedRequest(notificationDb,requestId))return;
     const addHistory = async (action:string, detail:Record<string,unknown>|null) => {
       await notificationDb.from('request_histories').insert({request_id:requestId,action,actor,detail});
     };

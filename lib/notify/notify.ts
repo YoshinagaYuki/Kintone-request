@@ -1,3 +1,4 @@
+import {silentNotificationKind} from './request-origin';
 /**
  * 新規申請の通知オーケストレーション。
  *
@@ -65,7 +66,7 @@ function pushUrl(adminUrl: string): string {
  * 新規申請を事業別に通知する。失敗しても throw しない(ログのみ)。
  */
 export async function notifyNewRequest(n: NewRequestNotification): Promise<void> {
-  if(n.staffReviewPending)return;
+  if(n.staffReviewPending||silentNotificationKind(n.notificationKind))return;
   // 1) 事業別Push
   try {
     await sendPushToBusiness(n.formTypeId, {

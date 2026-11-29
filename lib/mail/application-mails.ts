@@ -1,3 +1,4 @@
+import {isInventoryCreatedRequest} from '../notify/request-origin';
 import {RENTAL_REQUIRED_CC} from "@/lib/mail/rental-notification-policy";
 import {driveVariables} from './drive-links';
 import{approvalMailContent,type ApprovalCorrection}from'./approval-corrections';
@@ -138,6 +139,7 @@ export async function sendApprovalMail(
   ctx: ApplicantContext,
   approvedAt: string
 ): Promise<MailResult> {
+  if(await isInventoryCreatedRequest(supabase,requestId))return {sent:false,skipped:true};
   if (!ctx.applicant_email) return { sent: false, skipped: true };
 
   const { data: current,error:correctionReadError } = await supabase

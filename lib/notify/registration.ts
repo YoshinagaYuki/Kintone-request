@@ -1,3 +1,4 @@
+import {isInventoryCreatedRequest} from './request-origin';
 import "server-only";
 
 import { createAdminClient } from "../supabase/admin";
@@ -144,6 +145,11 @@ export async function notifyRegistration(
 ): Promise<NotifyRegistrationResult> {
   const message = buildRegistrationMessage(notification);
   const supabase = createAdminClient();
+  if(notification.kintoneAppId&&notification.kintoneRecordId){
+    const linked=await supabase.from('requests').select('id,form_types!inner(kintone_app_id)').eq('kintone_record_id',notification.kintoneRecordId).eq('form_types.kintone_app_id',notification.kintoneAppId);
+    if(linked.error)throw Error('登録元を確認できないため通知を中止しました');
+    for(const request of linked.data??[])if(await isInventoryCreatedRequest(supabase,request.id))return {skipped:true,results:[],message};
+  }
 
   // 二重通知防止: 同一 dedup_key の記録があれば送信しない
   try {
