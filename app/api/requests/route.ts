@@ -1,3 +1,4 @@
+import {BILLING_PREFERENCE,validateBillingPreference,billingPreferenceData} from '@/lib/billing-preference';
 import {ensureStaffReview} from '@/lib/staff-review/server';
 import {applyUsageShippingDates} from '@/lib/application-shipping';
 import {eventShippingDates} from '@/lib/tezukuru-application';
@@ -53,6 +54,7 @@ async function POSTHandler(req: NextRequest) {
 
   let body: {
     form_type_id?: string;
+    billing_parts?:unknown;
     raw_text?: string;
     rental_items?:unknown;
     event_start?:unknown;
@@ -263,6 +265,7 @@ async function POSTHandler(req: NextRequest) {
 
   if(isTezukuru&&body.rental_items!==undefined){const kits=await supabase.from('item_name_master').select('id,name,is_active').eq('category','tezukuru').eq('inventory_role','rental_kit').eq('is_active',true);if(kits.error)return NextResponse.json({errors:['レンタル品マスタを確認できません']},{status:503});try{const meta=rentalMetadata(validateRentalItems(body.rental_items,kits.data??[],false));await assertKitProducts(supabase,result.data,meta._inventory_rental_items.map(l=>l.item_id));if(meta._inventory_kit_names.length){const delivery=result.data['配送日付'],pickup=result.data['集荷日付'];if(!validDate(delivery)||!validDate(pickup)||addDays(delivery,1)>addDays(pickup,-1))throw Error('納品日と集荷日の間に利用日が1日以上ある日程を指定してください');Object.assign(result.data,{_inventory_usage_start:addDays(delivery,1),_inventory_usage_end:addDays(pickup,-1)});}Object.assign(result.data,meta);effectiveRawText=rewriteInventoryFmt(effectiveRawText,{'レンタル品一覧':meta['レンタル品一覧']});}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'レンタル品を確認してください']},{status:400});}}
 
+  if(body.billing_parts!==undefined){try{const p=result.data as Record<string,any>;Object.assign(p,billingPreferenceData([]));if(!Array.isArray(body.billing_parts))throw Error('請求の分割を確認してください');if(body.billing_parts.length){const start=p._inventory_usage_start||p['利用開始日']||(validDate(p['配送日付'])?addDays(p['配送日付'],1):'');const end=p._inventory_usage_end||p['利用最終日']||(validDate(p['集荷日付'])?addDays(p['集荷日付'],-1):'');Object.assign(p,billingPreferenceData(validateBillingPreference(body.billing_parts,start,end)));}}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'請求の分割を確認してください']},{status:400});}}
   const { data: request, error: insertError } = await supabase
     .from("requests")
     .insert({

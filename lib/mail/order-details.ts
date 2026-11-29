@@ -76,6 +76,7 @@ export function buildOrderDetails(input: OrderDetailsInput): string {
   add("取次店名", val(d, FMT_LABELS.agencyName));
   add("イベントブース名", val(d, FMT_LABELS.boothName));
   add("請求月", val(d, FMT_LABELS.billingMonth));
+  add("請求分割希望", val(d, "請求分割希望"));
   // 配送料ラベルは事業別(てずくーる=「配送料」/ オールマイト=「内）配送料」)
   add("配送料", val(d, isAllmight ? ALLMIGHT_FMT_LABELS.shippingFee : FMT_LABELS.shippingFee));
 

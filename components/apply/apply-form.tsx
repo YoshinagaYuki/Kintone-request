@@ -1,6 +1,8 @@
 "use client";
 import {RegisteredEditRetry} from "./registered-edit-retry";
 import {StaffNameField} from "../admin/staff-name-field";
+import {BillingPreferenceFields} from './billing-preference-fields';
+import {crossesMonth,validateBillingPreference,type BillingPart} from '@/lib/billing-preference';
 import {useFormDraft,DraftNotice} from "@/components/drafts/form-draft";
 import {EmailRecipientFields} from "./email-recipient-fields";
 
@@ -90,6 +92,7 @@ export type TezukuruInitialValues = {
   rentalPlanId?: string;
   agencyName?: string;
   boothName?: string;
+  billingParts?: BillingPart[];
   billingMonth?: string;
   shippingFee?: string;
   products?: ProductRow[];
@@ -173,6 +176,8 @@ export function ApplyForm({
   const [agencyName, setAgencyName] = useState(iv.agencyName ?? "");
   const [boothName, setBoothName] = useState(iv.boothName ?? "");
   const [billingMonth, setBillingMonth] = useState(iv.billingMonth ?? "");
+  const [billingSplit,setBillingSplit]=useState(!!iv.billingParts?.length);
+  const [billingParts,setBillingParts]=useState<BillingPart[]>(iv.billingParts??[]);
   const [shippingFee, setShippingFee] = useState(iv.shippingFee ?? "");
 
   // 商品(最初は3行。最大10行まで追加可能)
@@ -273,7 +278,7 @@ export function ApplyForm({
     if(lockEventDates){try{eventShippingDates(eventStart,eventEnd);}catch(e){errs.push(e instanceof Error?e.message:'イベント実施日を確認してください');}}
     if (!agencyName.trim()) errs.push("企業名を入力してください。");
     if (!boothName.trim()) errs.push("送付先名を入力してください。");
-    if (!billingMonth.trim()) errs.push("「◯月分として請求」を選択してください。");
+    if (!(!inventory&&billingSplit&&crossesMonth((lockEventDates?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(lockEventDates?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))))&&!billingMonth.trim()) errs.push("「◯月分として請求」を選択してください。");
 
     // 商品・数量(セット必須・整数・最小数量)
     let hasProduct = false;
@@ -347,8 +352,8 @@ export function ApplyForm({
     const rawText = buildTezukuruFmt({
       agencyName,
       boothName,
-      billingMonth,
-      shippingFee,
+      billingMonth:!inventory&&billingSplit&&crossesMonth((lockEventDates?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(lockEventDates?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):'')))? `${Number(billingParts[0]?.month.slice(5)||1)}月分`:billingMonth,
+      shippingFee:mode==='edit'?shippingFee:'',
       products,
       deliveryDate,
       deliveryPostal,
@@ -373,7 +378,10 @@ export function ApplyForm({
             : "",
     });
 
+    let requestedBilling:BillingPart[]=[];
+    try{if(!inventory&&billingSplit&&crossesMonth((lockEventDates?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(lockEventDates?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))))requestedBilling=validateBillingPreference(billingParts,(lockEventDates?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(lockEventDates?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):'')));}catch(e){setErrors([e instanceof Error?e.message:'請求の分割を確認してください']);setSubmitting(false);return;}
     const payload = {
+      billing_parts:requestedBilling,
       form_type_id: selected.id,
       raw_text: rawText,
       structured: true,
@@ -470,7 +478,7 @@ export function ApplyForm({
   const req = <span className="text-red-600">*</span>;
   const filledProductCount = validProducts(products).length;
 
-  const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{externalStaff,skipApplicantContact,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
+  const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{billingSplit,billingParts,externalStaff,skipApplicantContact,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
     <form onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/>
@@ -516,7 +524,7 @@ export function ApplyForm({
 
       {/* 種別選択(複数種別がある場合のみ) */}
       {formTypes.length > 1 && (
-        <fieldset>
+        <fieldset className="min-w-0">
           <legend className="text-sm font-medium text-gray-700">申請種別 {req}</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {formTypes.map((f) => (
@@ -606,9 +614,6 @@ export function ApplyForm({
             </div>
           </section>
 
-          {usesRentalPlan&&effectiveRentalStatus==='new_rental'&&<section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm"><label htmlFor={fieldId("rentalPlanId")} className={labelClass}>レンタルプラン {req}</label><select id={fieldId("rentalPlanId")} value={rentalPlanId} onChange={e=>setRentalPlanId(e.target.value)} className={inputClass}><option value="">選択してください</option>{rentalPlans.filter(p=>p.is_active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><p className="mt-1 text-xs text-gray-500">本登録する案件のレンタルプランを選択してください。</p></section>}
-          {rentalItemsOptions&&<RentalItemFields options={rentalItemsOptions} value={rentalItems} onChange={setRentalItems}/>}
-          {lockEventDates&&<section className="rounded-2xl border border-blue-100 bg-blue-50/40 p-4"><h2 className="font-semibold text-slate-800">イベント実施日</h2><div className="mt-3 grid grid-cols-2 gap-3"><label className={labelClass}>開始日 {req}<input aria-label="イベント開始日" type="date" required min="2000-01-02" max="2100-12-30" value={eventStart} onChange={e=>{const d=e.target.value;setEventStart(d);if(!eventEnd||eventEnd<d)setEventEnd(d);}} className={inputClass}/></label><label className={labelClass}>終了日 {req}<input aria-label="イベント終了日" type="date" required min={eventStart||'2000-01-02'} max="2100-12-30" value={eventEnd} onChange={e=>setEventEnd(e.target.value)} className={inputClass}/></label></div><p className="mt-2 text-xs leading-6 text-slate-500">{SHIPPING_DATE_REQUEST_NOTE}</p></section>}
           {/* 基本情報 */}
           <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
             <h2 className="text-sm font-semibold text-gray-800">基本情報</h2>
@@ -635,40 +640,13 @@ export function ApplyForm({
                   className={inputClass}
                 />
               </div>
-              <div>
-                <label htmlFor={fieldId("billingMonth")} className={labelClass}>◯月分として請求 {req}</label>
-                <select
-                  id={fieldId("billingMonth")} value={billingMonth}
-                  onChange={(e) => setBillingMonth(e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="">選択してください</option>
-                  {BILLING_MONTHS.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-xs text-gray-500">
-                  選択した月の翌月に請求します(例: 7月分 → 8月請求)。
-                </p>
-              </div>
-              {!inventory&&<div>
-                <label htmlFor={fieldId("shippingFee")} className={labelClass}>
-                  配送料 <span className="text-xs font-normal text-gray-500">(任意)</span>
-                </label>
-                <input
-                  type="text"
-                  id={fieldId("shippingFee")} value={shippingFee}
-                  onChange={(e) => setShippingFee(e.target.value)}
-                  maxLength={50}
-                  placeholder="未定の場合は空欄で構いません"
-                  className={inputClass}
-                />
-              </div>}
             </div>
           </section>
 
+          {usesRentalPlan&&effectiveRentalStatus==='new_rental'&&<section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm"><label htmlFor={fieldId("rentalPlanId")} className={labelClass}>レンタルプラン {req}</label><select id={fieldId("rentalPlanId")} value={rentalPlanId} onChange={e=>setRentalPlanId(e.target.value)} className={inputClass}><option value="">選択してください</option>{rentalPlans.filter(p=>p.is_active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><p className="mt-1 text-xs text-gray-500">本登録する案件のレンタルプランを選択してください。</p></section>}
+          {rentalItemsOptions&&<RentalItemFields options={rentalItemsOptions} value={rentalItems} onChange={setRentalItems}/>}
+          {lockEventDates&&<section className="rounded-2xl border border-blue-100 bg-blue-50/40 p-4"><h2 className="font-semibold text-slate-800">イベント実施日</h2><div className="mt-3 grid grid-cols-2 gap-3"><label className={labelClass}>開始日 {req}<input aria-label="イベント開始日" type="date" required min="2000-01-02" max="2100-12-30" value={eventStart} onChange={e=>{const d=e.target.value;setEventStart(d);if(!eventEnd||eventEnd<d)setEventEnd(d);}} className={inputClass}/></label><label className={labelClass}>終了日 {req}<input aria-label="イベント終了日" type="date" required min={eventStart||'2000-01-02'} max="2100-12-30" value={eventEnd} onChange={e=>setEventEnd(e.target.value)} className={inputClass}/></label></div><p className="mt-2 text-xs leading-6 text-slate-500">{SHIPPING_DATE_REQUEST_NOTE}</p></section>}
+<BillingPreferenceFields allowSplit={!inventory} start={(lockEventDates?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):''))} end={(lockEventDates?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
           {/* 商品(コンテンツ)①〜⑩ */}
           <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">

@@ -15,18 +15,18 @@ test('manual Tezukuru confirmation exposes its required rental plan and removes 
  const html=render(React.createElement(ApplyForm,{formTypes,rentalPlans,productItems:[],minimumOrderQuantity:100,inventory}));
  assert.match(html,/検証用プラン/);assert.match(html,/rentalPlanId/);assert.doesNotMatch(html,/shippingFee/);
 });
-test('public Tezukuru retains customer shipping fee while rental status choice stays removed',()=>{
+test('public Tezukuru shows delivery policy instead of a fee input',()=>{
  const html=render(React.createElement(ApplyForm,{formTypes,rentalPlans,productItems:[],minimumOrderQuantity:100}));
- assert.match(html,/shippingFee/);assert.doesNotMatch(html,/検証用プラン/);assert.doesNotMatch(html,/すでに借りている/);
+ assert.doesNotMatch(html,/shippingFee/);assert.match(html,/１都３県以外は有料/);assert.doesNotMatch(html,/検証用プラン/);assert.doesNotMatch(html,/すでに借りている/);
 });
 test('editing an existing new-rental Tezukuru request keeps the plan selectable',()=>{
  const html=render(React.createElement(ApplyForm,{formTypes,rentalPlans,productItems:[],minimumOrderQuantity:100,mode:'edit',initialValues:{rentalStatus:'new_rental',rentalPlanId:'plan'}}));
  assert.match(html,/<option value="plan" selected="">検証用プラン/);
 });
-test('Allmight uses only the top fee control for internal confirmation, preserving the public fee',()=>{
+test('Allmight removes public fee input while preserving internal fee controls',()=>{
  const common={formTypeId:'allmight',productOptions:['JET Cola']};
  assert.doesNotMatch(render(React.createElement(AllmightApplyForm,{...common,inventory:{...inventory,staff:[],equipments:['JET Cola']}})),/shippingFee/);
- assert.match(render(React.createElement(AllmightApplyForm,common)),/shippingFee/);
+ assert.doesNotMatch(render(React.createElement(AllmightApplyForm,common)),/shippingFee/);
 });
 test('public Allmight derives locked delivery and collection dates from the manually selected usage period',()=>{
  const html=render(React.createElement(AllmightApplyForm,{formTypeId:'a',productOptions:['JET Cola'],initialValues:{usageStart:'2026-11-21',usageEnd:'2026-11-22',deliveryDate:'2099-01-01',pickupDate:'2099-01-01'}}));
@@ -41,4 +41,11 @@ test('hold matching opens on the requested master product and retains selected h
  const props={requestId:'r',candidates,items:[{id:'a',name:'JET Cola'},{id:'b',name:'クレーンゲーム'}],masterLabel:'商品マスタ',initialItemId:'a'};
  const filtered=render(React.createElement(InventoryMatchPicker,{...props,selected:[]}));assert.match(filtered,/商品マスタで絞り込み/);assert.match(filtered,/候補A/);assert.doesNotMatch(filtered,/候補B/);
  const selected=render(React.createElement(InventoryMatchPicker,{...props,selected:['b']}));assert.match(selected,/候補B/);
+});
+
+test('public Allmight places billing after usage, and exposes requested installment rows without sales inputs',()=>{
+ const html=render(React.createElement(AllmightApplyForm,{formTypeId:'a',productOptions:['JET Cola'],initialValues:{usageStart:'2027-01-29',usageEnd:'2027-03-05',billingParts:[{month:'2027-01',start:'2027-01-29',end:'2027-02-28'},{month:'2027-03',start:'2027-03-01',end:'2027-03-05'}]}}));
+ assert.ok(html.indexOf('基本情報')<html.indexOf('利用期間'));assert.ok(html.indexOf('利用期間')<html.indexOf('請求・配送について'));
+ assert.match(html,/請求行を追加/);assert.match(html,/請求2 開始日/);assert.doesNotMatch(html,/売上/);assert.match(html,/翌月末にお支払い/);
+ const single=render(React.createElement(AllmightApplyForm,{formTypeId:'a',productOptions:[],initialValues:{usageStart:'2027-01-01',usageEnd:'2027-01-31'}}));assert.doesNotMatch(single,/請求を分割しますか/);
 });

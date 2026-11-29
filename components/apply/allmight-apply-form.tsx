@@ -1,6 +1,8 @@
 "use client";
 import {RegisteredEditRetry} from "./registered-edit-retry";
 import {StaffNameField} from "../admin/staff-name-field";
+import {BillingPreferenceFields} from './billing-preference-fields';
+import {crossesMonth,validateBillingPreference,type BillingPart} from '@/lib/billing-preference';
 import {useFormDraft,DraftNotice} from "@/components/drafts/form-draft";
 import {automaticShippingDay,SHIPPING_DATE_REQUEST_NOTE} from '@/lib/application-shipping';
 import {EmailRecipientFields} from "./email-recipient-fields";
@@ -40,6 +42,7 @@ export type AllmightInitialValues = {
   externalStaff?:boolean;
   agencyName?: string;
   eventBooth?: string;
+  billingParts?: BillingPart[];
   billingMonth?: string;
   shippingFee?: string;
   usageStart?: string;
@@ -112,6 +115,8 @@ export function AllmightApplyForm({
   const [agencyName, setAgencyName] = useState(iv.agencyName ?? "");
   const [eventBooth, setEventBooth] = useState(iv.eventBooth ?? "");
   const [billingMonth, setBillingMonth] = useState(iv.billingMonth ?? "");
+  const [billingSplit,setBillingSplit]=useState(!!iv.billingParts?.length);
+  const [billingParts,setBillingParts]=useState<BillingPart[]>(iv.billingParts??[]);
   const [shippingFee, setShippingFee] = useState(iv.shippingFee ?? "");
 
   // 利用期間
@@ -227,11 +232,11 @@ export function AllmightApplyForm({
 
     if (!agencyName.trim()) errs.push("企業名を入力してください。");
     if (!eventBooth.trim()) errs.push("イベントブースを入力してください。");
-    if (!billingMonth.trim()) errs.push("「◯月分として請求」を選択してください。");
+    if (!(!inventory&&billingSplit&&crossesMonth(usageStart,usageEnd))&&!billingMonth.trim()) errs.push("「◯月分として請求」を選択してください。");
 
     // 配送料(任意)。入力時のみ 0以上の数値を要求(全角/カンマ/円は許容し正規化して判定)。
     const feeRaw = shippingFee.trim();
-    if (feeRaw) {
+    if (mode==='edit'&&feeRaw) {
       const feeNorm = feeRaw
         .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
         .replace(/[,，、円]/g, "")
@@ -291,8 +296,8 @@ export function AllmightApplyForm({
       equipments:effectiveEquipments,
       eventBooth,
       agencyName,
-      billingMonth,
-      shippingFee,
+      billingMonth:!inventory&&billingSplit&&crossesMonth(usageStart,usageEnd)? `${Number(billingParts[0]?.month.slice(5)||1)}月分`:billingMonth,
+      shippingFee:mode==='edit'?shippingFee:'',
       usageStart,
       usageEnd,
       deliveryDate,
@@ -312,7 +317,10 @@ export function AllmightApplyForm({
       emergencyPhone,
     });
 
+    let requestedBilling:BillingPart[]=[];
+    try{if(!inventory&&billingSplit&&crossesMonth(usageStart,usageEnd))requestedBilling=validateBillingPreference(billingParts,usageStart,usageEnd);}catch(e){setErrors([e instanceof Error?e.message:'請求の分割を確認してください']);setSubmitting(false);return;}
     const payload = {
+      billing_parts:requestedBilling,
       form_type_id: formTypeId,
       raw_text: rawText,
       structured: true,
@@ -380,10 +388,10 @@ export function AllmightApplyForm({
   const req = <span className="text-red-600">*</span>;
   const filledCount = validEquipments(effectiveEquipments).length;
 
-  const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{externalStaff,skipApplicantContact,applicantName,applicantPhone,applicantEmail,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
+  const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{billingSplit,billingParts,externalStaff,skipApplicantContact,applicantName,applicantPhone,applicantEmail,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting||!!savedEditJob} className="space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting||!!savedEditJob} className="min-w-0 space-y-6">
       <button
         type="button"
         onClick={handleBack}
@@ -464,31 +472,6 @@ export function AllmightApplyForm({
             <label htmlFor={fieldId("eventBooth")} className={labelClass}>イベントブース {req}</label>
             <input type="text" id={fieldId("eventBooth")} value={eventBooth} onChange={(e) => setEventBooth(e.target.value)} maxLength={200} placeholder="〇〇フェス 特設ブース" className={inputClass} />
           </div>
-          <div>
-            <label htmlFor={fieldId("billingMonth")} className={labelClass}>◯月分として請求 {req}</label>
-            <select id={fieldId("billingMonth")} value={billingMonth} onChange={(e) => setBillingMonth(e.target.value)} className={inputClass}>
-              <option value="">選択してください</option>
-              {BILLING_MONTHS.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-gray-500">選択した月の翌月に請求します(例: 7月分 → 8月請求)。</p>
-          </div>
-          {!inventory&&<div>
-            <label htmlFor={fieldId("shippingFee")} className={labelClass}>
-              配送料 <span className="text-xs font-normal text-gray-500">(任意)</span>
-            </label>
-            <input
-              type="text"
-              id={fieldId("shippingFee")} value={shippingFee}
-              onChange={(e) => setShippingFee(e.target.value)}
-              maxLength={50}
-              inputMode="numeric"
-              placeholder="未定の場合は空欄で構いません(例: 5000)"
-              className={inputClass}
-            />
-            <p className="mt-1 text-xs text-gray-500">入力する場合は0以上の数値でご入力ください。</p>
-          </div>}
         </div>
       </section>
 
@@ -507,6 +490,8 @@ export function AllmightApplyForm({
         </div>
         {lockShippingDates&&<p className="mt-3 rounded-xl bg-blue-50 p-3 text-xs leading-6 text-slate-600">{SHIPPING_DATE_REQUEST_NOTE}</p>}
       </section>
+
+      <BillingPreferenceFields allowSplit={!inventory} start={usageStart} end={usageEnd} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
 
       {/* 機器商品(最大5枠・数量なし) */}
       <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
@@ -555,7 +540,7 @@ export function AllmightApplyForm({
       </section>
 
       {/* 配送 */}
-      <fieldset disabled={!deliveryRequired}><section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+      <fieldset className="min-w-0" disabled={!deliveryRequired}><section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
         <h2 className="text-sm font-semibold text-gray-800">配送{!deliveryRequired?"（不要）":""}</h2>
         <div className="mt-3 space-y-3">
           <div>
@@ -583,7 +568,7 @@ export function AllmightApplyForm({
 
       </fieldset>
       {/* 集荷 */}
-      <fieldset disabled={!pickupRequired}><section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+      <fieldset className="min-w-0" disabled={!pickupRequired}><section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
         <h2 className="text-sm font-semibold text-gray-800">集荷{!pickupRequired?"（不要）":""}</h2>
 
         {deliveryRequired&&<label className="mt-3 flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-blue-50 p-2.5 text-sm font-medium text-blue-800">

@@ -207,7 +207,7 @@ export default async function RequestDetailPage({
 
   const histories = (historiesData ?? []) as History[];
   let rentalRows:{item_id:string;name:string;quantity:number;inactive?:boolean}[]=[];let rentalReadError=false;if(request.form_types?.kintone_app_id===49){try{const inventory=await loadInventoryModel(supabase,'','tezukuru');for(const r of inventory.allRecords.filter(r=>r.booking.kind==='request'&&r.booking.id===id)){const item=inventory.items.find(i=>i.id===r.itemId),line=rentalRows.find(l=>l.item_id===r.itemId);if(line)line.quantity++;else rentalRows.push({item_id:r.itemId,name:item?.name??'レンタル品',quantity:1,inactive:item?.is_active===false});}}catch{rentalReadError=true;}}
-  const parsedEntries = Object.entries(request.parsed_data ?? {}).filter(([key])=>!key.startsWith('_inventory_'));
+  const parsedEntries = Object.entries(request.parsed_data ?? {}).filter(([key])=>!key.startsWith('_inventory_')&&key!=='_billing_request');
   const shippingSynced = histories.some((h) => h.action === "shipping_synced");
 
   // 通知結果(共通通知サービスの結果。最新の notified/notify_failed 履歴から取得)

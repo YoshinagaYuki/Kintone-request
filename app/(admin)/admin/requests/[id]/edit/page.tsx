@@ -1,3 +1,4 @@
+import {readBillingPreference} from '@/lib/billing-preference';
 import{savedRentalItems}from'@/lib/inventory/rental-items';
 import{tezukuruKitNames}from'@/lib/inventory/business';
 import{matchCapacityItem}from'@/lib/inventory/availability';
@@ -141,6 +142,7 @@ export default async function RequestEditPage({
       companyStaffName: (registered?data.approved_staff_name:null) ?? data.company_staff_name_input ?? "",
       agencyName: pd[L.agencyName] ?? "",
       eventBooth: pd[L.eventBooth] ?? pd[L.eventBoothName] ?? "",
+      billingParts: readBillingPreference(pd._billing_request),
       billingMonth: pd[L.billingMonth] ?? "",
       shippingFee: pd[L.shippingFee] ?? "",
       usageStart: pd[L.usageStart] ?? "",
@@ -242,7 +244,8 @@ export default async function RequestEditPage({
     rentalPlanId: (registered?data.approved_rental_plan_id:null)??data.requested_rental_plan_id??"",
     agencyName: pd[FMT_LABELS.agencyName] ?? "",
     boothName: pd[FMT_LABELS.boothName] ?? "",
-    billingMonth: pd[FMT_LABELS.billingMonth] ?? "",
+    billingParts: readBillingPreference(pd._billing_request),
+      billingMonth: pd[FMT_LABELS.billingMonth] ?? "",
     shippingFee: pd[FMT_LABELS.shippingFee] ?? "",
     products: trimmedProducts,
     deliveryDate: pd[FMT_LABELS.deliveryDate] ?? "",
