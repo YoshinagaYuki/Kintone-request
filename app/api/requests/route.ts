@@ -204,6 +204,7 @@ async function POSTHandler(req: NextRequest) {
   if (!result.ok) {
     return NextResponse.json({ errors: result.errors }, { status: 400 });
   }
+  for(const key of Object.keys(result.data))if(key.startsWith('_monthly_'))delete result.data[key];
 
   // 商品・数量のサーバー側検証(クライアントと同一ルール)。
   // ・商品と数量はセット(片方だけはエラー)

@@ -1,3 +1,4 @@
+import {MonthlyBillingManager} from "@/components/admin/monthly-billing-manager";
 import {InventoryNumberChanges} from '@/components/admin/inventory-number-changes';
 import {StaffReviewPanel} from '@/components/admin/staff-review-panel';
 import {reviewBlocksRegistration,type ReviewState} from '@/lib/staff-review/model';
@@ -411,6 +412,7 @@ export default async function RequestDetailPage({
         )}
       </div>
 
+      {!isDeleted&&['pending','registered'].includes(request.status)&&[10,49].includes(request.form_types?.kintone_app_id??0)&&<details className="mt-4 rounded-xl border border-indigo-200 bg-white p-3"><summary className="cursor-pointer text-sm font-semibold text-indigo-900">請求月ごとの管理番号・売上</summary><div className="mt-3"><MonthlyBillingManager requestId={request.id}/></div></details>}
       {/* 削除済み(ゴミ箱)バナー + 復元 */}
       {isDeleted && (
         <div className="mt-4 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800">

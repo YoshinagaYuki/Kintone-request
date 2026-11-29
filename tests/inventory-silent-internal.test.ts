@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {isInventoryCreatedRequest,silentNotificationKind} from '../lib/notify/request-origin';
-function database(origin:string|null,fail=false){return {from:(table:string)=>({select:()=>({eq:(_column:string,id:string)=>({limit:async()=>{assert.equal(id,'request');return {data:table===origin?[{}]:[],error:fail?{message:'unavailable'}:null};}})})})} as any;}
+function database(origin:string|null,fail=false){return {from:(table:string)=>({select:()=>({eq:(_column:string,id:string)=>({neq:()=>({limit:async()=>({data:[],error:null})}),limit:async()=>{assert.equal(id,'request');return {data:table===origin?[{}]:[],error:fail?{message:'unavailable'}:null};}})})})} as any;}
 test('management table confirmation, copy and extension are silent, including retries',async()=>{for(const table of ['inventory_confirmation_sources','inventory_copy_requests','inventory_extensions']){assert.equal(await isInventoryCreatedRequest(database(table),'request'),true);assert.equal(await isInventoryCreatedRequest(database(table),'request'),true);}});
 test('public applications remain eligible even when approved by an admin',async()=>{assert.equal(await isInventoryCreatedRequest(database(null),'request'),false);assert.equal(silentNotificationKind('submitted'),false);assert.equal(silentNotificationKind('staff_approved'),false);assert.equal(silentNotificationKind(undefined),false);assert.equal(silentNotificationKind('internal'),true);assert.equal(silentNotificationKind('extension'),true);});
 test('unavailable provenance never falls back to sending unwanted notifications',async()=>{await assert.rejects(isInventoryCreatedRequest(database(null,true),'request'),/通知を中止/);});

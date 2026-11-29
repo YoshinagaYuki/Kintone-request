@@ -1,0 +1,2 @@
+/** Equipment + delivery - adjustment is the tax-exclusive total in both rental apps. */
+export function monthlyAdjustment(total:unknown,adjustment:unknown,target:unknown){const a=Number(adjustment||0),t=Number(total),wanted=Number(target);if(!Number.isFinite(a)||!Number.isFinite(t)||!Number.isSafeInteger(wanted)||wanted<0||wanted>999999999)throw Error('月別売上の計算値を確認できません');return String(a+t-wanted);}

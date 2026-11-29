@@ -106,6 +106,7 @@ export function ApproveActions({
   const [planId, setPlanId] = useState(defaultPlanId);
   /** 成功後にボタンを「登録完了」で固定し、再送信を防ぐ(router.refresh 反映前の二重押下対策) */
   const [done, setDone] = useState(false);
+  const [monthlyBilling,setMonthlyBilling]=useState(false);
   /** コンテンツ確定値(ラベル → 正式名称) */
   const [contents, setContents] = useState<Record<string, string>>(() =>
     Object.fromEntries(contentSlots.map((s) => [s.label, s.suggested]))
@@ -152,7 +153,7 @@ export function ApproveActions({
       if (!res.ok) {
         setError(body?.error ?? "処理に失敗しました");
       } else {
-        setDone(true);
+        setMonthlyBilling(!!body?.monthlyBilling);setDone(true);
         succeeded = true;
         router.refresh(); // 成功: ボタンを「登録完了」に固定(二重登録防止)
       }
@@ -230,7 +231,7 @@ export function ApproveActions({
     });
   }
 
-  if(done)return <InventoryRegistrationComplete requestId={requestId} inventoryHref={requireBillingType?'/admin/inventory/tezukuru':'/admin/inventory/allmight'}/>;
+  if(done)return <InventoryRegistrationComplete monthlyBilling={monthlyBilling} requestId={requestId} inventoryHref={requireBillingType?'/admin/inventory/tezukuru':'/admin/inventory/allmight'}/>;
   return (
     <div id="request-approval" className="mt-8 scroll-mt-24">
       {optionalShippingAddress&&status==='pending'&&<p className="text-sm text-slate-600">延長コピーの住所・連絡先は任意です。空欄でも本登録できます。住所がない区間は輸送日数を自動計算せず、入力済みの確保期間で登録します。</p>}

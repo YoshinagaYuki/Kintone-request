@@ -1,3 +1,5 @@
+import {withoutMonthlyMetadata} from '../inventory/monthly-billing';
+import {registerMonthlyRecord} from './monthly-register-record';
 import {isInventoryCreatedRequest} from '../notify/request-origin';
 import {resolveAdminStaff} from '@/lib/inventory/admin-staff';
 import {ensureStaffReview} from '@/lib/staff-review/server';
@@ -49,7 +51,7 @@ import { notificationFromKintoneRecord } from "../notify/kintone-record";
 const MANAGEMENT_NO_FIELD_APP10 = "管理番号";
 
 export type RegisterResult =
-  | { ok: true; recordId: string; managementNo: string; inventoryWarning?:string }
+  | { ok: true; recordId: string; managementNo: string; inventoryWarning?:string;monthlyBilling?:boolean }
   | { ok: false; error: string };
 
 type RegisterOptions = { deferNotifications?: (job: () => Promise<void>) => void };
@@ -73,6 +75,10 @@ async function registerRequestInternal(
     return { ok: false, error: "申請が見つかりません" };
   }
 
+  const monthly=await supabase.from('monthly_billing_members').select('position,sales,monthly_billing_groups(root_request_id)').eq('request_id',requestId).maybeSingle();if(monthly.error)return{ok:false,error:'月別登録の設定を確認できません'};
+  request.parsed_data=withoutMonthlyMetadata(request.parsed_data??{});
+  if(monthly.data)Object.assign(request.parsed_data,{_monthly_root:(monthly.data.monthly_billing_groups as any).root_request_id,_monthly_index:monthly.data.position,_monthly_sales:String(monthly.data.sales)});
+  if(Number(request.parsed_data?._monthly_index??0)>0){const root=await supabase.from('requests').select('status,deleted_at').eq('id',request.parsed_data._monthly_root).single();if(root.error||root.data.deleted_at||root.data.status!=='registered')return{ok:false,error:'初回の月の本登録を先に完了してください'};}
   const copy=await supabase.from('inventory_copy_requests').select('id').eq('id',requestId).maybeSingle();
   if(copy.error)return {ok:false,error:'コピー申請の連携設定を確認できませんでした'};
   if(copy.data&&(request.form_types as unknown as {kintone_app_id:number})?.kintone_app_id!==49){const {runInventoryCopy}=await import('@/lib/inventory/copy-runner');return runInventoryCopy(requestId,actor);}
@@ -274,6 +280,7 @@ async function registerRequestInternal(
     if(appId===49&&typeof parsedData['レンタル品一覧']==='string')mapped.record['文字列__複数行_']={value:rentalNote(String(mapped.record['文字列__複数行_']?.value??''),parsedData['レンタル品一覧'])};
     if([10,49].includes(appId))applyConfirmationShipping(mapped.record,{...parsedData,_inventory_transport:transportFromRequest({...request,parsed_data:parsedData})},fieldMapping);
 
+    if(Number(parsedData._monthly_index??0)>0){const root=await supabase.from('requests').select('management_no').eq('id',parsedData._monthly_root).single();if(root.error||!root.data.management_no)throw Error('延長元の管理番号を確認できません');const existing=String(mapped.record['文字列__複数行_']?.value??'');mapped.record['文字列__複数行_']={value:[existing,`管理番号${root.data.management_no}からの月別延長（新規納品なし）`].filter(Boolean).join('\n')};}
     applyRequestDates(mapped.record,expectedDates);
 
     // オールマイトのみ: API登録ではkintone JSが発火しないため、
@@ -286,7 +293,7 @@ async function registerRequestInternal(
 
     applyApprovalFees(mapped.record,parsedData);
     try {
-      const result = await registerRecord(appId, mapped.record);
+      const result = parsedData._monthly_root?await registerMonthlyRecord(appId,requestId,mapped.record):await registerRecord(appId, mapped.record);
       recordId = result.recordId;
     } catch (err) {
       const msg = message(err);
@@ -423,7 +430,7 @@ async function registerRequestInternal(
   if(options.deferNotifications) options.deferNotifications(sendNotifications);
   else await sendNotifications();
 
-  return { ok: true, recordId, managementNo };
+  return { ok: true, recordId, managementNo, monthlyBilling:!!monthly.data };
 }
 
 export async function registerRequestToKintone(supabase:SupabaseClient,requestId:string,actor:string,options:RegisterOptions={}):Promise<RegisterResult>{
