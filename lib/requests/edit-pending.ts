@@ -1,3 +1,4 @@
+import {editRegisteredRequest} from './edit-registered';
 import {reviewAccess,sendStaffReviewMail,ensureStaffReview} from '@/lib/staff-review/server';
 import {savedApprovalFees} from '@/lib/approval-fees';
 import {eventShippingDates} from '@/lib/tezukuru-application';
@@ -19,12 +20,11 @@ import { contentLabel, quantityLabel, MAX_PRODUCTS } from "@/lib/tezukuru-fmt";
 import type { ParserConfig } from "@/types/request";
 
 /**
- * 管理者による申請内容の編集(承認前の修正)。
+ * 管理者による申請内容の編集。登録済みApp10/49は在庫・kintone同期ジョブを使う。
  *
  * 【安全対策】
  * ・サーバー側で「利用中の管理者」かつ「担当事業(form_type_id)を持つ」ことを検証。
- * ・編集できるのは status='pending' かつ kintone未登録(kintone_record_id=null)のみ。
- *   → 承認済み・登録済みは編集不可(API側でも必ず確認)。
+ * ・担当者確認リンクは承認前のみ。登録済みの編集は担当事業の管理者に限定する。
  * ・保存は UPDATE ... where id=? and status='pending' の件数で楽観ロック(承認との競合を防止)。
  * ・raw_text と parsed_data を再生成して同時更新(古い parsed_data / FMT を残さない)。
  * ・変更差分(項目・変更前・変更後)を request_histories(action='edited')に記録。
@@ -92,7 +92,7 @@ export async function editPendingRequest(
   const { data: request } = await admin
     .from("requests")
     .select(
-      "id, status, kintone_record_id, deleted_at, form_type_id, form_type_version, is_structured, parsed_data, applicant_name, applicant_phone, applicant_email, company_staff_name_input, customer_requests, sns_promotion_requested, rental_status, requested_rental_plan_id, form_types(name, kintone_app_id, parser_config)"
+      "*, form_types(name, kintone_app_id, parser_config,field_mapping)"
     )
     .eq("id", id)
     .maybeSingle();
@@ -109,7 +109,8 @@ export async function editPendingRequest(
   }
 
   // 未承認(pending)かつ kintone未登録のみ編集可(API側で必ず確認)
-  if (request.status !== "pending" || request.kintone_record_id) {
+  const registeredEdit=!review&&request.status==='registered'&&!!request.kintone_record_id&&[10,49].includes((request.form_types as any)?.kintone_app_id);
+  if (!registeredEdit&&(request.status !== "pending" || request.kintone_record_id)) {
     return NextResponse.json(
       { errors: ["この申請は承認・登録済みのため編集できません。"] },
       { status: 409 }
@@ -286,6 +287,7 @@ export async function editPendingRequest(
     p_actor: review?`staff-review:${review.role}`:me!.auth_user_id ?? "system",
     p_editor: review?review.review.reviewer_email:me!.email ?? null,
   };
+  if(registeredEdit){try{const result=await editRegisteredRequest(admin,request,editArgs,body);return NextResponse.json(result,{status:result.ok?200:409});}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'保存できませんでした']},{status:409});}}
   const {p_actor,p_editor,...reviewArgs}=editArgs;
   const {data:rpc,error:rpcErr}=review?await admin.rpc('edit_staff_review_request',{...reviewArgs,p_hash:review.hash,p_revision:review.request.staff_review_revision}):await admin.rpc('edit_request_atomic',editArgs);
 

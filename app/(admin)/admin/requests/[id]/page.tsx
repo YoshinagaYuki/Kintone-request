@@ -401,7 +401,7 @@ export default async function RequestDetailPage({
         </h1>
         <StatusBadge status={request.status} />
         {/* 申請内容を編集(未承認かつ kintone未登録・未削除のときのみ) */}
-        {request.status === "pending" && !request.kintone_record_id && !isDeleted && !hasExtension && (
+        {((request.status === "pending" && !request.kintone_record_id && !hasExtension)||(request.status === "registered"&&!!request.kintone_record_id&&[10,49].includes(request.form_types?.kintone_app_id??0))) && !isDeleted && (
           <Link
             href={`/admin/requests/${request.id}/edit`}
             className="ml-auto rounded-md border border-blue-300 bg-white px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"

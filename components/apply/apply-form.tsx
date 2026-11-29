@@ -1,4 +1,5 @@
 "use client";
+import {RegisteredEditRetry} from "./registered-edit-retry";
 import {StaffNameField} from "../admin/staff-name-field";
 import {useFormDraft,DraftNotice} from "@/components/drafts/form-draft";
 import {EmailRecipientFields} from "./email-recipient-fields";
@@ -209,6 +210,7 @@ export function ApplyForm({
 
   const [customerRequests, setCustomerRequests] = useState(iv.customerRequests ?? "");
   const [errors, setErrors] = useState<string[]>([]);
+  const [savedEditJob,setSavedEditJob]=useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const selected = formTypes.find((f) => f.id === selectedId) ?? null;
@@ -406,6 +408,7 @@ export function ApplyForm({
           router.refresh();
           return;
         }
+        if(body?.saved&&body?.job_id)setSavedEditJob(body.job_id);
         setErrors(body?.errors ?? ["保存に失敗しました。"]);
         if(inventory)requestAnimationFrame(()=>document.querySelector('[data-tezukuru-errors]')?.scrollIntoView({block:"nearest",behavior:"auto"}));else window.scrollTo({ top: 0, behavior: "auto" });
         return;
@@ -468,6 +471,7 @@ export function ApplyForm({
   const filledProductCount = validProducts(products).length;
 
   const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{externalStaff,skipApplicantContact,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
+  if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
     <form onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/>
       <button
@@ -482,6 +486,7 @@ export function ApplyForm({
           管理者による申請内容の編集です。保存しても申請完了メール・承認完了メールは再送されません。
         </p>
       )}
+
 
       {errors.length > 0 && <FormErrorSummary errors={errors} targets={{
         "入力者氏名": fieldId("applicantName"),

@@ -49,7 +49,7 @@ export default async function RequestEditPage({
   const { data } = await admin
     .from("requests")
     .select(
-      "id, status, kintone_record_id, updated_at, form_type_id, parsed_data, applicant_name, applicant_phone, applicant_email, company_staff_name_input, customer_requests, sns_promotion_requested, rental_status, requested_rental_plan_id, form_types(id, name, kintone_app_id, fmt_template, input_guide, notes, parser_config)"
+      "id, status, kintone_record_id, approved_contents,approved_staff_name,approved_staff_external,approved_rental_plan_id, updated_at, form_type_id, parsed_data, applicant_name, applicant_phone, applicant_email, company_staff_name_input, customer_requests, sns_promotion_requested, rental_status, requested_rental_plan_id, form_types(id, name, kintone_app_id, fmt_template, input_guide, notes, parser_config)"
     )
     .eq("id", id)
     .maybeSingle();
@@ -69,8 +69,9 @@ export default async function RequestEditPage({
   const copy = await admin.from('inventory_copy_requests').select('id,state').eq('id',id).maybeSingle();
   if(copy.error)throw Error('コピー申請の状態を確認できません');
   const isCopy=!!copy.data && copy.data.state!=='cancelled';
-  const pd = (data.parsed_data ?? {}) as Record<string, string>;
-  const editable = data.status === "pending" && !data.kintone_record_id;
+  const registered=data.status==='registered'&&!!data.kintone_record_id&&[10,49].includes(ft.kintone_app_id);
+  const pd = {...data.parsed_data,...(registered?data.approved_contents:{})} as Record<string, string>;
+  const editable = registered || data.status === "pending" && !data.kintone_record_id;
 
   // 権限: 利用中かつ担当事業(form_type_id)を持つ管理者のみ編集可
   let canEdit = false;
@@ -89,7 +90,7 @@ export default async function RequestEditPage({
       <div>
         <h1 className="text-xl font-bold sm:text-2xl">申請内容を編集({ft.name})</h1>
         <p className="mt-2 text-sm leading-relaxed text-gray-600">
-          承認前の申請内容を修正します。保存するとkintone登録予定データに反映されます。
+          {registered?"本登録済みの内容を修正します。保存すると同じ管理番号のkintone・配送管理・在庫表へ反映します。メールや通知は再送しません。":"承認前の申請内容を修正します。保存するとkintone登録予定データに反映されます。"}
         </p>
       </div>
       <Link
@@ -137,7 +138,7 @@ export default async function RequestEditPage({
       skipApplicantContact: isCopy || (pd as Record<string, unknown>)._inventory_skip_applicant_contact === true,
       applicantPhone: data.applicant_phone ?? "",
       applicantEmail: data.applicant_email ?? "",
-      companyStaffName: data.company_staff_name_input ?? "",
+      companyStaffName: (registered?data.approved_staff_name:null) ?? data.company_staff_name_input ?? "",
       agencyName: pd[L.agencyName] ?? "",
       eventBooth: pd[L.eventBooth] ?? pd[L.eventBoothName] ?? "",
       billingMonth: pd[L.billingMonth] ?? "",
@@ -236,9 +237,9 @@ export default async function RequestEditPage({
     skipApplicantContact: isCopy || (pd as Record<string, unknown>)._inventory_skip_applicant_contact === true,
       applicantPhone: data.applicant_phone ?? "",
     applicantEmail: data.applicant_email ?? "",
-    companyStaffName: data.company_staff_name_input ?? "",
+    companyStaffName: (registered?data.approved_staff_name:null) ?? data.company_staff_name_input ?? "",
     rentalStatus: (data.rental_status as RentalStatus | null) ?? "",
-    rentalPlanId: data.requested_rental_plan_id ?? "",
+    rentalPlanId: (registered?data.approved_rental_plan_id:null)??data.requested_rental_plan_id??"",
     agencyName: pd[FMT_LABELS.agencyName] ?? "",
     boothName: pd[FMT_LABELS.boothName] ?? "",
     billingMonth: pd[FMT_LABELS.billingMonth] ?? "",

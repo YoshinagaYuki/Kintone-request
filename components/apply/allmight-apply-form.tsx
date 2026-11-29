@@ -1,4 +1,5 @@
 "use client";
+import {RegisteredEditRetry} from "./registered-edit-retry";
 import {StaffNameField} from "../admin/staff-name-field";
 import {useFormDraft,DraftNotice} from "@/components/drafts/form-draft";
 import {automaticShippingDay,SHIPPING_DATE_REQUEST_NOTE} from '@/lib/application-shipping';
@@ -168,6 +169,7 @@ export function AllmightApplyForm({
 
   const [customerRequests, setCustomerRequests] = useState(iv.customerRequests ?? "");
   const [errors, setErrors] = useState<string[]>([]);
+  const [savedEditJob,setSavedEditJob]=useState('');
   const formRef = useRef<HTMLFormElement>(null);
   const inventoryMode = !!inventory;
   useEffect(() => {
@@ -343,6 +345,7 @@ export function AllmightApplyForm({
           router.refresh();
           return;
         }
+        if(body?.saved&&body?.job_id)setSavedEditJob(body.job_id);
         setErrors(body?.errors ?? ["保存に失敗しました。"]);
         window.scrollTo({ top: 0, behavior: "auto" });
         return;
@@ -378,8 +381,9 @@ export function AllmightApplyForm({
   const filledCount = validEquipments(effectiveEquipments).length;
 
   const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{externalStaff,skipApplicantContact,applicantName,applicantPhone,applicantEmail,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
+  if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting} className="space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting||!!savedEditJob} className="space-y-6">
       <button
         type="button"
         onClick={handleBack}
@@ -392,6 +396,7 @@ export function AllmightApplyForm({
           管理者による申請内容の編集です。保存しても申請完了メール・承認完了メールは再送されません。
         </p>
       )}
+
 
       {errors.length > 0 && <FormErrorSummary errors={errors} targets={{
         "入力者氏名": fieldId("applicantName"),
