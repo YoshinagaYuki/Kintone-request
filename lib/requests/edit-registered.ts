@@ -30,7 +30,11 @@ export async function editRegisteredRequest(db:SupabaseClient,request:any,args:a
  const updates=await prepareInventoryKintoneChange(db,request,parsed);
  const values={applicant_name:args.p_applicant_name,applicant_phone:args.p_applicant_phone,applicant_email:args.p_applicant_email,company_staff_name_input:args.p_company_staff_name_input,customer_requests:args.p_customer_requests,is_structured:args.p_is_structured,...(args.p_set_sns?{sns_promotion_requested:args.p_sns_promotion_requested}:{}),...(args.p_set_rental?{rental_status:args.p_rental_status,requested_rental_plan_id:args.p_requested_rental_plan_id,approved_rental_plan_id:args.p_requested_rental_plan_id}:{} )};
  const saved=await db.rpc('save_registered_request_edit',{p_actor:args.p_actor,p_job:id,p_hash:hash,p_expected:model.version,p_request:request.id,p_updated:args.p_expected_updated_at,p_parsed:parsed,p_raw:args.p_raw_text,p_values:values,p_slots:chosen.records.map(r=>({key:r.booking.key,group:r.booking.group,item:r.itemId,number:r.booking.unitNumber??null,screen:r.booking.screenQuantity??0,from:r.booking.shippingBase?.from??r.booking.from,to:r.booking.shippingBase?.to??r.booking.to})),p_candidate:conflicts.candidate,p_existing:conflicts.existing,p_updates:updates});
- if(saved.error)throw Error(saved.error.message.includes('inventory_conflict')?'別の予定と確保期間が重なっています':saved.error.message.includes('inventory_stale')?'在庫が更新されています。入力は残っていますのでもう一度保存してください':'保存できませんでした。最新の申請と連携状態を確認してください');
+ if(saved.error){
+  console.error('[registered-request-edit] save failed',{requestId:request.id,code:saved.error.code,message:saved.error.message});
+  const message=saved.error.message;
+  throw Error(message.includes('inventory_conflict')?'別の予定と確保期間が重なっています':message.includes('inventory_stale')?'在庫が更新されています。入力は残っていますのでもう一度保存してください':message.includes('request_busy_or_changed')?'この申請は更新中、または他の操作で更新されています。入力内容を控えて最新の申請を開いてください':message.includes('コピー')?message:'保存できませんでした。入力内容は残っています。時間をおいてもう一度保存してください');
+ }
  return finish();
  async function finish(){const sync=await runInventoryChange(db,id,args.p_actor);revalidatePath(`/admin/requests/${request.id}`);revalidatePath('/admin/inventory/allmight');revalidatePath('/admin/inventory/tezukuru');return{ok:sync.status==='succeeded',saved:true,job_id:id,sync,errors:sync.status==='succeeded'?undefined:['申請内容は保存済みですが、kintone連携が完了していません。下のボタンから同じ変更を再試行してください。',sync.error??'連携処理中です。']};}
 }
