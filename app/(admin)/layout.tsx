@@ -1,3 +1,6 @@
+import {Suspense} from 'react';
+import {AdminLiveRefresh} from '@/components/admin/admin-live-refresh';
+import {InventoryViewMemory} from '@/components/admin/inventory-view-memory';
 import {DraftOwnerProvider} from "@/components/drafts/form-draft";
 import {WarehouseCalendarProvider} from '@/components/admin/warehouse-calendar-context';
 import {loadWarehouseClosures} from '@/lib/inventory/warehouse-calendar-server';
@@ -14,6 +17,7 @@ import { getCurrentAdmin, touchLastLogin } from "@/lib/admin-users";
 export default async function AdminLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  let liveVersion:string|undefined;
   let closures:WarehouseClosure[]=[];
   let draftOwner="anonymous";
   let preferred="/admin/requests";
@@ -24,13 +28,14 @@ export default async function AdminLayout({
     draftOwner=user?.id??"anonymous";
     preferred=homePage(user?.user_metadata?.home_start_path);
     const admin = await getCurrentAdmin(supabase);
-    if (admin){await touchLastLogin(createAdminClient(), admin);closures=await loadWarehouseClosures(supabase);}
+    if (admin){const [clock,,calendar]=await Promise.all([supabase.from('inventory_change_clock').select('version').eq('id',1).maybeSingle(),touchLastLogin(createAdminClient(),admin),loadWarehouseClosures(supabase)]);if(clock.data)liveVersion=String(clock.data.version);closures=calendar;}
   } catch {
     /* 失敗しても画面表示は止めない */
   }
 
   return (
     <DraftOwnerProvider value={draftOwner}><WarehouseCalendarProvider closures={closures}><div className="admin-shell min-h-screen">
+      <Suspense fallback={null}><AdminLiveRefresh initialVersion={liveVersion}/><InventoryViewMemory/></Suspense>
       <HomeScreenStart preferred={preferred}/>
       <AdminHeader />
       <AdminSectionNav/>
