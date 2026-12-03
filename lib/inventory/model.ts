@@ -31,7 +31,7 @@ export function applyInventoryEdits(base:InventoryRecord[],edits:BookingEdit[],a
   }
  }
  return bundled.map(r=>{const edit=edits.find(e=>e.booking_key===r.booking.key),patch={...edit?.patch,...common.get(r.booking.bundleKey!)?.patch};const itemId=typeof patch.item_id==='string'?patch.item_id:r.itemId;const b={...r.booking};if(typeof patch.staffExternal==='boolean')b.staffExternal=patch.staffExternal;if(patch.transport&&typeof patch.transport==='object')b.transport=patch.transport as import('./shipping-policy').TransportInput;for(const key of ['staff','store','start','end','from','to','delivery','pickup','status','managementNo'] as const)if(typeof patch[key]==='string')b[key]=patch[key] as string;
- for(const key of ['deliveryRequired','pickupRequired'] as const)if(typeof patch[key]==='boolean')b[key]=patch[key] as boolean;
+ for(const key of ['deliveryRequired','pickupRequired','manualUnitOverride'] as const)if(typeof patch[key]==='boolean')b[key]=patch[key] as boolean;
  if(patch.from||patch.to)b.shippingBase={from:b.from,to:b.to};
  if(itemId!==r.itemId)b.sourceUnitSwitches=undefined;
  if(Array.isArray(patch.unitSwitches)){b.sourceUnitSwitches=undefined;b.unitSwitches=patch.unitSwitches as import('./unit-switches').UnitSwitch[];}

@@ -1,3 +1,4 @@
+import {manualRecord} from './manual-assignment';
 import type {InventoryRecord,InventoryModel} from './model';
 import {slotSchedule,resolveUnitNumber,turnaroundWarnings,validateNumber} from './operations';
 import {occupiedCycle} from './occupied-cycle';
@@ -22,12 +23,15 @@ export function slideConfirmationNumbers(model:InventoryModel,candidates:Invento
  for(const candidate of candidates){
   const reserved=[...existing,...assigned],number=candidate.booking.unitNumber??null;
   let valid=true;try{validateNumber(model,candidate,number);}catch{valid=false;}
-  const safe=valid&&number!==null&&!confirmationConflicts([candidate],reserved,model.items).length&&!turnaroundWarnings([candidate],reserved).length;
+  const manual=candidate.booking.manualUnitOverride===true;
+  const collisions=confirmationConflicts(manual?[manualRecord(candidate)]:[candidate],manual?reserved.map(manualRecord):reserved,model.items);
+  if(manual&&number!==null&&(!valid||collisions.length))throw Error('手動指定した番号の利用日・納品日・集荷日が別の予定と重なっています。番号を確認してください');
+  const safe=valid&&number!==null&&!collisions.length&&(manual||!turnaroundWarnings([candidate],reserved).length);
   if(safe){assigned.push(candidate);continue;}
   if(shippingPlan(candidate.booking,model.items.find(i=>i.id===candidate.itemId)?.name??'',model.warehouseClosures).unresolved)throw Error('配送先の輸送日数が未確定のため、自動振り替えはできません。往路・復路の日数を確認してください。');
   let next:number|null;try{next=resolveUnitNumber(model,candidate,'auto',reserved);}catch{throw Error(`${model.items.find(i=>i.id===candidate.itemId)?.name??'商品'}：輸送・返却・点検の期間を通して空いている機器番号がありません。日程または配送条件を確認してください。入力内容は残っています。`);}
   if(next==null)throw Error('空き機器番号を確保できませんでした');
-  assigned.push({...candidate,booking:{...candidate.booking,unitNumber:next}});
+  assigned.push({...candidate,booking:{...candidate.booking,unitNumber:next,manualUnitOverride:false}});
   const cycle=occupiedCycle(candidate.booking);changes.push({item:model.items.find(i=>i.id===candidate.itemId)?.name??'商品',from:number,to:next,fromDate:cycle.from,toDate:cycle.to});
  }
  return{records:assigned,changes};
