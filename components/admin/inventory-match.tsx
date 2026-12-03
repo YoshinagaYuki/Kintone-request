@@ -5,7 +5,7 @@ import { rankCandidates, type HoldCandidate } from "@/lib/inventory/matching";
 import type {InventoryBusiness} from "@/lib/inventory/business";
 import {matchCapacityItem} from "@/lib/inventory/availability";
 import { InventoryMatchPicker } from "./inventory-match-picker";
-export async function InventoryMatch({ request,business }: { request: InventoryRequest;business:InventoryBusiness }) {
+export async function InventoryMatch({ request,business,canEdit=false }: { request: InventoryRequest;business:InventoryBusiness;canEdit?:boolean }) {
   if (!inventoryEnabled()) return null;
   const entry=ganttEntry(request,business); if(!entry) return <p className="my-4 text-amber-800">利用日を設定すると仮押さえ候補を表示できます。</p>;
   const db=await createClient();
@@ -28,5 +28,5 @@ export async function InventoryMatch({ request,business }: { request: InventoryR
   if(missing.length){const result=await db.from("inventory_holds").select("id,item_id,store_name,start_date,end_date,quantity,item_name_master(name),staff_members(name)").in("id",missing);if(result.error)return <p role="alert">紐付け済みの仮押さえを取得できませんでした。</p>;for(const h of (result.data??[]) as unknown as Row[])candidates.push({...h,item_name:h.item_name_master?.name??"商品不明",staff_name:h.staff_members?.name??"担当者不明"});}
   const ranked=rankCandidates(candidates,{...entry,items:entry.items});
   const ordered=[...ranked,...candidates.filter(c=>selected.includes(c.id)&&!ranked.some(r=>r.id===c.id))];
-  return <InventoryMatchPicker key={`${request.id}-${selected.join(",")}`} requestId={request.id} candidates={ordered} selected={selected} items={items.map(i=>({id:i.id,name:i.name}))} masterLabel={business==='tezukuru'?'レンタル品マスタ':'商品マスタ'} initialItemId={(()=>{const matched=[...new Set(entry.items.map(name=>matchCapacityItem(name,items)?.id).filter((id):id is string=>!!id))];return matched.length===1?matched[0]:'';})()}/>;
+  return <InventoryMatchPicker key={`${request.id}-${selected.join(",")}`} requestId={request.id} requestedItems={entry.items} editHref={canEdit?`/admin/requests/${request.id}/edit`:undefined} candidates={ordered} selected={selected} items={items.map(i=>({id:i.id,name:i.name}))} masterLabel={business==='tezukuru'?'レンタル品マスタ':'商品マスタ'} initialItemId={(()=>{const matched=[...new Set(entry.items.map(name=>matchCapacityItem(name,items)?.id).filter((id):id is string=>!!id))];return matched.length===1?matched[0]:'';})()}/>;
 }
