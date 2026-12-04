@@ -1,0 +1,8 @@
+/** Calendar requests become visible only after final registration has issued a management number. */
+export function calendarRequestVisible(request:{status:string;management_no?:string|null;deleted_at?:string|null}){return request.status==='registered'&&!!request.management_no&&!request.deleted_at;}
+export function calendarRequestRows<T extends {status:string;management_no?:string|null}>(rows:T[],calendar:boolean,manualReservations:ReadonlySet<string>=new Set()){return calendar?rows.filter(r=>calendarRequestVisible(r)||manualReservations.has((r as T&{id:string}).id)):rows;}
+/** Pending links must not remove the administrator's existing reservation from the calendar. */
+export function linkedHoldReplaced(links:{request_id:string;requests:{status:string;deleted_at?:string|null}|null}[],visibleIds:ReadonlySet<string>,calendar:boolean){return links.some(link=>link.requests&&!link.requests.deleted_at&&link.requests.status!=='rejected'&&(!calendar||visibleIds.has(link.request_id)));}
+export function calendarCopyRows<T extends {child_request_id:string}>(copies:T[],visibleIds:ReadonlySet<string>,calendar:boolean){return calendar?copies.filter(c=>visibleIds.has(c.child_request_id)):copies;}
+
+export function markAwaitingRequests<T extends {booking:{key?:string;kind:string;awaitingRequestId?:string}}>(records:T[],links:{source_key:string;request_id:string}[],pendingIds:ReadonlySet<string>):T[]{const pending=new Map(links.filter(l=>pendingIds.has(l.request_id)).map(l=>[l.source_key,l.request_id]));return records.map(r=>r.booking.kind!=='request'&&pending.has(r.booking.key??'')?{...r,booking:{...r.booking,awaitingRequestId:pending.get(r.booking.key!)}}:r);}

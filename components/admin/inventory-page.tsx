@@ -28,7 +28,7 @@ export async function InventoryPage({ searchParams,business='allmight' }: {busin
   const scrollStart=shiftMonth(start,-1);
   const historyDays=Math.round((Date.parse(start)-Date.parse(scrollStart))/86400000);
   const dates = Array.from({ length: count+historyDays }, (_, i) => addDays(scrollStart, i));
-  let model;try{model=await loadInventoryModel(await createClient(),'',business);}catch(e){return <main className="p-6"><p role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">{e instanceof Error?e.message:"在庫を取得できませんでした"}</p></main>;}
+  let model;try{model=await loadInventoryModel(await createClient(),'',business,{calendar:true});}catch(e){return <main className="p-6"><p role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">{e instanceof Error?e.message:"在庫を取得できませんでした"}</p></main>;}
   return <main className="inventory-workspace mx-auto w-full max-w-[1900px] px-4 py-4 sm:px-6">
     <div className="inventory-page-heading mb-4 flex flex-wrap items-center justify-between gap-3"><div><p className="workspace-kicker"><span/>貸出スケジュール</p><h1 className="text-2xl font-bold tracking-tight text-slate-900">{business==='tezukuru'?'てずくーる!!':'オールマイト'} 在庫管理表</h1>
     <p className="mt-1 text-xs text-slate-500">貸出・仮押さえ・返却予定を、ひとつのスケジュールで。</p>
