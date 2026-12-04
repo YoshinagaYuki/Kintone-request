@@ -24,7 +24,7 @@ test('pending copied applications cannot alter the displayed source assignment o
 });
 import {markAwaitingRequests} from '../lib/inventory/calendar-visibility';
 test('restored admin reservations point to their pending request instead of opening an unavailable source editor',()=>{
- const records=[{booking:{key:'hold:one:0',kind:'hold'}},{booking:{key:'sheet:two',kind:'imported'}},{booking:{key:'request:pending:0',kind:'request'}}];
+ const records:{booking:{key:string;kind:string;awaitingRequestId?:string}}[]=[{booking:{key:'hold:one:0',kind:'hold'}},{booking:{key:'sheet:two',kind:'imported'}},{booking:{key:'request:pending:0',kind:'request'}}];
  const result=markAwaitingRequests(records,[{source_key:'hold:one:0',request_id:'pending'},{source_key:'sheet:two',request_id:'done'}],new Set(['pending']));
  assert.equal(result[0].booking.awaitingRequestId,'pending');assert.equal(result[1].booking.awaitingRequestId,undefined);assert.equal(result[2].booking.awaitingRequestId,undefined);assert.equal('awaitingRequestId'in records[0].booking,false);
 });

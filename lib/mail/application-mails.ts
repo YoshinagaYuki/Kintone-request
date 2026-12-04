@@ -1,5 +1,5 @@
 import {isInventoryCreatedRequest} from '../notify/request-origin';
-import {RENTAL_REQUIRED_CC} from "@/lib/mail/rental-notification-policy";
+import {RENTAL_REQUIRED_CC,approvalCcRecipients} from "@/lib/mail/rental-notification-policy";
 import {driveVariables} from './drive-links';
 import{approvalMailContent,type ApprovalCorrection}from'./approval-corrections';
 import "server-only";
@@ -144,7 +144,7 @@ export async function sendApprovalMail(
 
   const { data: current,error:correctionReadError } = await supabase
     .from("requests")
-    .select("approval_email_sent_at,approval_email_corrections")
+    .select("approval_email_sent_at,approval_email_corrections,approved_staff_name,approved_staff_external")
     .eq("id", requestId)
     .maybeSingle();
   if(correctionReadError||!current){const error="承認メールの訂正内容を確認できなかったため送信を中止しました";await supabase.from("requests").update({approval_email_error:error}).eq("id",requestId);await recordHistory(supabase,requestId,"email_failed",{kind:"approval",error});return{sent:false,error};}
@@ -158,16 +158,18 @@ export async function sendApprovalMail(
   const subject = renderTemplate(template.subject, vars);
   const text = renderTemplate(template.body, vars);
 
+  let cc=[RENTAL_REQUIRED_CC];
+  if([10,49].includes(ctx.kintoneAppId??0)&&current.approved_staff_external!==true){try{const staff=await supabase.from('staff_members').select('name,email,is_active').eq('is_active',true);if(staff.error)throw Error('担当者マスタを取得できません');cc=approvalCcRecipients(current.approved_staff_name||ctx.staffName||'',current.approved_staff_external===true,staff.data??[]);}catch(e){const error=e instanceof Error?e.message:'担当者のCCを確認できません';await supabase.from('requests').update({approval_email_error:error}).eq('id',requestId);await recordHistory(supabase,requestId,'email_failed',{kind:'approval',error});return{sent:false,error};}}
   const correctionRows=(current?.approval_email_corrections??[]) as ApprovalCorrection[];
   const content=approvalMailContent(subject,text,correctionRows);
-  const result = await sendMail({to:ctx.applicant_email,...content,cc:[RENTAL_REQUIRED_CC]});
+  const result = await sendMail({to:ctx.applicant_email,...content,cc});
 
   if (result.sent) {
     await supabase
       .from("requests")
       .update({ approval_email_sent_at: new Date().toISOString(), approval_email_error: null })
       .eq("id", requestId);
-    await recordHistory(supabase, requestId, "email_sent", { kind: "approval",corrections:correctionRows });
+    await recordHistory(supabase, requestId, "email_sent", { kind: "approval",corrections:correctionRows,cc });
   } else if ("error" in result) {
     await supabase
       .from("requests")

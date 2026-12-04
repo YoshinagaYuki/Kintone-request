@@ -3,7 +3,7 @@ import{shiftMonth}from'./calendar';
 const visibleTo=(b:BoardBooking)=>b.extensionPossible&&!b.unitSegment?[b.to,shiftMonth(b.end,1)].sort().at(-1)!:b.to;
 import{unitSegments}from'./unit-switches';
 import type { CapacityItem } from "./availability";
-export type BoardBooking = {awaitingRequestId?:string;calendarReservation?:boolean;manualUnitOverride?:boolean;staffExternal?:boolean;shippingInformationEntered?:boolean;holdPhase?:import('./hold-workflow').HoldPhase;holdCreatedAt?:string;memo?:string;warehouseClosures?:import('./warehouse-calendar').WarehouseClosure[]; extensionPossible?:boolean; monthlySourceKeys?:string[]; shippingBase?:{from:string;to:string}; transport?:import('./shipping-policy').TransportInput; sourceUnitSwitches?:import('./unit-switches').UnitSwitch[];bundleKey?:string; unitSwitches?:import('./unit-switches').UnitSwitch[];unitSegment?:boolean; deliveryRequired?:boolean;pickupRequired?:boolean;parentKey?:string;screenQuantity?:number; key?:string;unitNumber?:number|null; extension?:boolean; id:string; group:string; source?:string; kind:"request"|"hold"|"imported"; staff:string; store:string; managementNo:string; status:string; from:string; to:string; start:string; end:string; delivery:string; pickup:string; href:string };
+export type BoardBooking = {awaitingRequestId?:string;calendarReservation?:boolean;manualUnitOverride?:boolean;rotationOverride?:boolean;staffExternal?:boolean;shippingInformationEntered?:boolean;holdPhase?:import('./hold-workflow').HoldPhase;holdCreatedAt?:string;memo?:string;warehouseClosures?:import('./warehouse-calendar').WarehouseClosure[]; extensionPossible?:boolean; monthlySourceKeys?:string[]; shippingBase?:{from:string;to:string}; transport?:import('./shipping-policy').TransportInput; sourceUnitSwitches?:import('./unit-switches').UnitSwitch[];bundleKey?:string; unitSwitches?:import('./unit-switches').UnitSwitch[];unitSegment?:boolean; deliveryRequired?:boolean;pickupRequired?:boolean;parentKey?:string;screenQuantity?:number; key?:string;unitNumber?:number|null; extension?:boolean; id:string; group:string; source?:string; kind:"request"|"hold"|"imported"; staff:string; store:string; managementNo:string; status:string; from:string; to:string; start:string; end:string; delivery:string; pickup:string; href:string };
 export type BoardLane = { item?:CapacityItem;label?:string; key:string; number:number; kind:"normal"|"reserve"|"overflow"|"unconfigured"|"unassigned"; bookings:BoardBooking[] };
 export const unitStart=(item:CapacityItem)=>item.unit_number_start??1;
 export function stockOn(item:CapacityItem,date:string){
@@ -25,13 +25,13 @@ export function layoutBoard(item:CapacityItem,dates:string[],bookings:BoardBooki
  for(const group of [...groups.values()].sort((a,b)=>a[0].from.localeCompare(b[0].from)||a[0].group.localeCompare(b[0].group))){
   const n=group[0].unitNumber;const lane=n?[...normal,...reserve].find(l=>l.number===n):undefined;
   const valid=lane&&dates.filter(d=>group.some(b=>b.from<=d&&visibleTo(b)>=d)).every(d=>n!>=unitStart(item)&&(stockOn(item,d)?.total??0)+unitStart(item)>n!);
-  const conflict=lane?.bookings.some(a=>group.some(b=>a.group!==b.group&&(()=>{const manual=a.manualUnitOverride||b.manualUnitOverride;const x=manual?manualDateRange(a):{from:a.from,to:visibleTo(a)},y=manual?manualDateRange(b):{from:b.from,to:visibleTo(b)};return x.from<=y.to&&x.to>=y.from;})()));
+  const conflict=lane?.bookings.some(a=>group.some(b=>a.group!==b.group&&(()=>{const manual=a.manualUnitOverride||b.manualUnitOverride,rotation=a.rotationOverride||b.rotationOverride;const range=(v:BoardBooking)=>rotation&&v.status!=='blocked'?{from:v.start,to:v.end}:manual?manualDateRange(v):{from:v.from,to:visibleTo(v)};const x=range(a),y=range(b);return x.from<=y.to&&x.to>=y.from;})()));
   if(valid&&!conflict)lane!.bookings.push(...group);
   else {if(normal.length+reserve.length+overflow.length>=250)throw Error("表示枠が250行を超えました。期間を短くしてください");overflow.push({key:`pending:${group[0].group}:${n??'none'}`,number:n??overflow.length+1,kind:n?configured?"overflow":"unconfigured":"unassigned",bookings:group});}
  }
  return [...normal,...reserve,...overflow];
 }
-export function bookingOn(lane:BoardLane,date:string){return lane.bookings.filter(b=>b.from<=date&&visibleTo(b)>=date).sort((a,b)=>b.start.localeCompare(a.start)||a.id.localeCompare(b.id))[0];}
+export function bookingOn(lane:BoardLane,date:string){return lane.bookings.filter(b=>b.from<=date&&visibleTo(b)>=date).sort((a,b)=>Number(b.start<=date&&date<=b.end)-Number(a.start<=date&&date<=a.end)||b.start.localeCompare(a.start)||a.id.localeCompare(b.id))[0];}
 export function bookingPhase(b:BoardBooking,date:string){
  if(b.extensionPossible&&date>b.end)return 'extension-reserve';
  if(date<b.start){if(b.deliveryRequired===false)return 'buffer';if(b.delivery)return date<b.delivery?'outbound':date===b.delivery?'delivery':'buffer';return 'delivery';}

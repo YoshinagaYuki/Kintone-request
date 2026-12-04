@@ -6,3 +6,8 @@ export function assignedStaffRecipient(name:string,staff:{name:string;email:stri
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('担当者マスタのメールアドレスが未登録・不正です');
  return email;
 }
+/** External free-input staff have no verified master address; never infer a recipient. */
+export function approvalCcRecipients(name:string,external:boolean,staff:Parameters<typeof assignedStaffRecipient>[1]){
+ const emails=[RENTAL_REQUIRED_CC,...(external?[]:[assignedStaffRecipient(name,staff)])];
+ return emails.filter((email,index)=>emails.findIndex(e=>e.toLowerCase()===email.toLowerCase())===index);
+}
