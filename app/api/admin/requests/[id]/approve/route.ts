@@ -260,6 +260,29 @@ async function POSTHandler(
       .eq("id", id);
   }
 
+  // Persist invoice boundaries before any kintone record can be issued.
+  if([10,49].includes(formType?.kintone_app_id??0)){
+    try{
+      const {createAdminClient}=await import('@/lib/supabase/admin');
+      const db=createAdminClient();
+      const membership=await db.from('monthly_billing_members').select('request_id').eq('request_id',id).maybeSingle();
+      if(membership.error)throw Error('月別登録の設定を確認できません');
+      if(!membership.data){
+        const {requestedMonthlyBills}=await import('@/lib/inventory/requested-monthly-billing');
+        const rows=requestedMonthlyBills(shippingData??request.parsed_data??{});
+        if(rows.length){
+          const current=await db.from('requests').select('*,form_types(field_mapping,kintone_app_id)').eq('id',id).single();
+          if(current.error||JSON.stringify(current.data.parsed_data)!==JSON.stringify(request.parsed_data))throw Error('申請内容が更新されています。画面を開き直してください');
+          const {prepareMonthlyBilling}=await import('@/lib/inventory/monthly-billing-server');
+          await prepareMonthlyBilling(db,{...current.data,parsed_data:shippingData??current.data.parsed_data},user.id,rows,crypto.randomUUID(),current.data.updated_at);
+          const updated=await db.from('requests').select('parsed_data').eq('id',id).single();
+          if(updated.error)throw Error('分割後の申請を確認できません');
+          request.parsed_data=updated.data.parsed_data;shippingData=updated.data.parsed_data;
+        }
+      }
+    }catch(e){return NextResponse.json({error:e instanceof Error?e.message:'請求分割を保存できません'},{status:409});}
+  }
+
   // 連携処理の所有トークン(解除は自処理のみ=他処理のロックを誤って解除しない)
   const processingToken = crypto.randomUUID();
 

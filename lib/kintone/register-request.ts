@@ -51,10 +51,10 @@ import { notificationFromKintoneRecord } from "../notify/kintone-record";
 const MANAGEMENT_NO_FIELD_APP10 = "管理番号";
 
 export type RegisterResult =
-  | { ok: true; recordId: string; managementNo: string; inventoryWarning?:string;monthlyBilling?:boolean }
+  | { ok: true; recordId: string; managementNo: string; inventoryWarning?:string;monthlyBilling?:boolean;monthlyWarning?:string }
   | { ok: false; error: string };
 
-type RegisterOptions = { deferNotifications?: (job: () => Promise<void>) => void };
+type RegisterOptions = { suppressNotifications?:boolean;skipMonthlyCompletion?:boolean;deferNotifications?: (job: () => Promise<void>) => void };
 
 async function registerRequestInternal(
   supabase: SupabaseClient,
@@ -76,6 +76,7 @@ async function registerRequestInternal(
   }
 
   const monthly=await supabase.from('monthly_billing_members').select('position,sales,monthly_billing_groups(root_request_id)').eq('request_id',requestId).maybeSingle();if(monthly.error)return{ok:false,error:'月別登録の設定を確認できません'};
+  if(!monthly.data&&(request.parsed_data?._billing_request||request.parsed_data?.['請求分割希望']))return {ok:false,error:'請求分割の設定が未作成です。月別の請求設定を保存してから本登録を再開してください'};
   request.parsed_data=withoutMonthlyMetadata(request.parsed_data??{});
   if(monthly.data)Object.assign(request.parsed_data,{_monthly_root:(monthly.data.monthly_billing_groups as any).root_request_id,_monthly_index:monthly.data.position,_monthly_sales:String(monthly.data.sales)});
   if(Number(request.parsed_data?._monthly_index??0)>0){const root=await supabase.from('requests').select('status,deleted_at').eq('id',request.parsed_data._monthly_root).single();if(root.error||root.data.deleted_at||root.data.status!=='registered')return{ok:false,error:'初回の月の本登録を先に完了してください'};}
@@ -427,7 +428,8 @@ async function registerRequestInternal(
   }
 
   };
-  if(options.deferNotifications) options.deferNotifications(sendNotifications);
+  if(options.suppressNotifications) { /* Repair and monthly children never notify. */ }
+  else if(options.deferNotifications) options.deferNotifications(sendNotifications);
   else await sendNotifications();
 
   return { ok: true, recordId, managementNo, monthlyBilling:!!monthly.data };
@@ -435,6 +437,10 @@ async function registerRequestInternal(
 
 export async function registerRequestToKintone(supabase:SupabaseClient,requestId:string,actor:string,options:RegisterOptions={}):Promise<RegisterResult>{
  const result=await registerRequestInternal(supabase,requestId,actor,options);if(!result.ok)return result;
+ if(result.monthlyBilling&&!options.skipMonthlyCompletion){
+  try{const {createAdminClient}=await import('../supabase/admin');const {runMonthlyBillingStep}=await import('../inventory/monthly-billing-runner');const db=createAdminClient(),deadline=Date.now()+35000;for(let i=0;i<25&&Date.now()<deadline;i++){if((await runMonthlyBillingStep(db,requestId,actor)).complete)break;}}
+  catch(e){return {...result,monthlyWarning:e instanceof Error?e.message:'月別登録の続きを確認してください'};}
+ }
  try{
   const kind=await supabase.from('requests').select('form_types(kintone_app_id)').eq('id',requestId).single();
   if(kind.error)throw Error('申請種別を確認できませんでした');

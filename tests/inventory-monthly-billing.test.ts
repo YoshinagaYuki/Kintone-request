@@ -15,8 +15,8 @@ test('manual end and shipping edits are allowed, with contiguous months and no p
  const rows=filled(monthlyBills('2027-01-03','2027-03-04','2027-01-02','2027-03-05'));rows[2].end='2027-03-10';rows[2].pickup='2027-03-12';assert.equal(validateMonthlyBills(rows)[2].end,'2027-03-10');
  for(const bad of [rows.map((r,i)=>i===1?{...r,start:'2027-02-02'}:r),rows.map((r,i)=>i===1?{...r,delivery:'2027-02-01'}:r),rows.map((r,i)=>i===0?{...r,pickup:'2027-02-01'}:r),rows.map((r,i)=>i===2?{...r,pickup:'2027-03-09'}:r)])assert.throws(()=>validateMonthlyBills(bad));
 });
-test('all monthly revenue entries are explicit integer yen, including zero',()=>{
- const rows=filled(monthlyBills('2027-01-03','2027-02-02'));rows[0].sales='0';assert.equal(validateMonthlyBills(rows)[0].sales,'0');for(const sales of ['','-1','2.1','1000000000','NaN'])assert.throws(()=>validateMonthlyBills(rows.map((r,i)=>i?{...r,sales}:r)));
+test('entered monthly revenue is integer yen, including zero',()=>{
+ const rows=filled(monthlyBills('2027-01-03','2027-02-02'));rows[0].sales='0';assert.equal(validateMonthlyBills(rows)[0].sales,'0');for(const sales of ['-1','2.1','1000000000','NaN'])assert.throws(()=>validateMonthlyBills(rows.map((r,i)=>i?{...r,sales}:r)));
 });
 test('monthly metadata keeps original input intact and suppresses unnecessary shipping in normal registration',()=>{
  const base={企業名:'会社',_approved_delivery_fee:'5000'},row=filled(monthlyBills('2027-01-03','2027-03-04'))[1];const parsed=monthlyParsed(base,row,'root',1);
@@ -43,4 +43,20 @@ test('an existing monthly marker recovers identity without creating or claiming 
 test('a definite rejected create releases only its retry guard',async()=>{
  let attempted=false,count=0;const ports:MonthlyRegistrationPorts={claim:async()=>{if(attempted)return false;attempted=true;return true;},create:async()=>{if(!count++)throw Error('rejected');return{recordId:'created'};},reset:async()=>{attempted=false;},definitelyRejected:()=>true};
  await assert.rejects(createMonthlyRecord(ports));assert.equal((await createMonthlyRecord(ports)).recordId,'created');
+});
+
+import {requestedMonthlyBills} from '../lib/inventory/requested-monthly-billing';
+import {billingPreferenceData} from '../lib/billing-preference';
+test('requested invoice splits become distinct registration rows with unchanged outer shipping dates',()=>{
+ const p={...billingPreferenceData([{month:'2027-01',start:'2027-01-03',end:'2027-01-31'},{month:'2027-02',start:'2027-02-01',end:'2027-02-28'},{month:'2027-03',start:'2027-03-01',end:'2027-03-31'}]),利用開始日:'2027-01-03',利用最終日:'2027-03-31',配送日付:'2026-12-28',集荷日付:'2027-04-01'};
+ const rows=validateMonthlyBills(requestedMonthlyBills(p));
+ assert.deepEqual(rows.map(r=>[r.start,r.end,r.delivery,r.pickup,r.sales]),[['2027-01-03','2027-01-31','2026-12-28','',''],['2027-02-01','2027-02-28','','',''],['2027-03-01','2027-03-31','','2027-04-01','']]);
+ assert.equal(requestedMonthlyBills({}).length,0);assert.throws(()=>requestedMonthlyBills({...p,_billing_request:'broken'}));
+});
+test('a three-month usage can use two requested invoices without restoring a third row',()=>{
+ const p={...billingPreferenceData([{month:'2027-01',start:'2027-01-29',end:'2027-02-28'},{month:'2027-03',start:'2027-03-01',end:'2027-03-05'}]),利用開始日:'2027-01-29',利用最終日:'2027-03-05'};
+ assert.equal(requestedMonthlyBills(p).length,2);assert.equal(requestedMonthlyBills(p)[1].end,'2027-03-05');
+});
+test('blank monthly sales keeps ordinary pricing, while explicit zero remains zero',()=>{
+ const rows=monthlyBills('2027-01-03','2027-02-28');rows[1].sales='0';assert.deepEqual(validateMonthlyBills(rows).map(r=>r.sales),['','0']);
 });
