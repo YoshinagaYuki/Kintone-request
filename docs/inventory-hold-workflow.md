@@ -12,3 +12,11 @@
 2026-11-26時点の既存仮押さえ336案件（337枠）は配送情報待ちに初期設定。配送詳細が揃った未登録申請は0件。登録区分・日程・機器番号・kintoneは変更していない。今後の新規仮押さえは「仮押さえ」で開始する。
 
 書き込みは担当事業を持つ有効な管理者のみ。在庫更新番号を照合して一括保存し、一般ユーザーから保存関数を直接呼ぶことはできない。
+
+## 2026-12-07: cancel a reservation linked to a pending application
+
+The calendar intentionally retains the original administrator reservation until final registration. Its awaiting-request editor previously returned only application links, hiding the cancellation control. The cancellation endpoint also loaded the internal model, which had already replaced that hold with its pending application. Finally, the database rejected any active application link.
+
+The awaiting-request editor now includes the normal hold cancellation control and explicitly explains that the pending application remains and no notification is sent. The endpoint loads the same calendar reservations the user sees. Cancellation locks linked application rows, permits unlinking only pending applications with no processing/kintone/management identity, audits and removes those links, and cancels the native hold plus its board rows in the same transaction. Registered and processing applications remain protected.
+
+Verified in a rollback-only SQL transaction using the affected hold: pending links release, cancelled_at and board deletion are set, the linked application is byte-for-byte unchanged, and processing applications are rejected. No real hold cancellation was committed during verification. All 431 inventory tests and TypeScript validation pass.
