@@ -49,3 +49,13 @@ test('board colors distinguish provisional, waiting and entered while preserving
  const waiting={...a,holdPhase:'waiting_shipping' as const},entered={...a,holdPhase:'shipping_entered' as const};
  assert.equal(new Set([boardColor(a,a.start),boardColor(waiting,a.start),boardColor(entered,a.start)]).size,3);assert.notEqual(boardStroke(waiting,a.start),boardStroke(entered,a.start));assert.equal(boardColor(entered,a.delivery),BOARD_COLORS.transit);assert.equal(boardColor({...entered,status:'registered'},a.start),BOARD_COLORS.registered);
 });
+
+test('newly reserved waiting-shipping phase survives model loading without edit rows and does not expire',()=>{
+ const a=record();a.booking.holdPhase='waiting_shipping';
+ const loaded=withHoldWorkflows([a],[]);
+ assert.equal(loaded[0].booking.holdPhase,'waiting_shipping');
+ assert.equal(holdWorkflow(loaded.map(r=>r.booking),Date.parse('2026-12-01')).overdue,false);
+ const edited=withHoldWorkflows([a],[{booking_key:a.booking.key!,deleted:false,patch:{holdPhase:'hold',holdPhaseVersion:2}}]);
+ assert.equal(edited[0].booking.holdPhase,'hold');
+ assert.equal(holdWorkflow(edited.map(r=>r.booking),Date.parse('2026-12-01')).overdue,true);
+});

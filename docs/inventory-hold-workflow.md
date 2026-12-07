@@ -20,3 +20,11 @@ The calendar intentionally retains the original administrator reservation until 
 The awaiting-request editor now includes the normal hold cancellation control and explicitly explains that the pending application remains and no notification is sent. The endpoint loads the same calendar reservations the user sees. Cancellation locks linked application rows, permits unlinking only pending applications with no processing/kintone/management identity, audits and removes those links, and cancels the native hold plus its board rows in the same transaction. Registered and processing applications remain protected.
 
 Verified in a rollback-only SQL transaction using the affected hold: pending links release, cancelled_at and board deletion are set, the linked application is byte-for-byte unchanged, and processing applications are rejected. No real hold cancellation was committed during verification. All 431 inventory tests and TypeScript validation pass.
+
+## 2026-12-07: choose status during reservation creation
+
+The header's quick reservation form previously hardcoded `status: hold`. It now offers tentative, waiting for shipping information, and proceed to final registration. The third option first saves inventory as waiting-shipping and opens the normal confirmation form; only the normal final-registration flow issues a management number and synchronizes kintone. Closing that flow early leaves a real reservation, never a false registered record. The selected action is included in the existing form draft and cleared on a new reservation.
+
+The calendar-cell creation form also offers waiting-shipping alongside its existing tentative and existing-management-number modes. The API validates creation phases as hold/waiting_shipping only. Initial phase is stored atomically inside the existing batch JSON payload, included in idempotency comparison, and read back by the inventory model. Later workflow edits take priority over that initial phase. No schema change or additional write per reservation is needed.
+
+Validation: 433 inventory tests, including creation defaults, waiting-shipping persistence with no edit rows, alert exclusion, later explicit phase override, invalid phase rejection and protection against fake final registration without a management number.
