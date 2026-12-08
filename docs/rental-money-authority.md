@@ -29,3 +29,7 @@ The newly created master uses the exact name `HAJI  Check` (two internal spaces)
 App11 equipment fields are free-text, so the new name can be copied directly. No short shipping code has been assigned; transfer now explicitly clears unknown or removed equipment codes instead of retaining a prior product's code. Registered edits use the same helper rather than rejecting a new product solely for lacking a legacy code. Existing known codes remain unchanged. Test covers the exact new name, its master-supplied 3-day price, clearing stale/removed codes, and preserving known-code mapping.
 
 Adding future product names still requires matching App10 dropdown options. Tariffs require no JS edits; API tokens do not grant app-setting management access, so this settings synchronization is performed through the authorized admin UI.
+
+## v1欠品時の代替対応（2026-12-08）
+
+ユーザー指定の運用：v1希望のお客様に対し、在庫がない場合に「v2を2台、v1の価格」で対応することがある。実際の機器構成（v2・2台）と合意料金は独立した情報として保持する。v2の通常単価への自動変更や、在庫不足だけを根拠とする自動代替は行わない。機器構成や日付の修正でも、入力済みの合意料金を勝手に変更しない。今回の指示自体は既存案件の料金変更を求めるものではない。
