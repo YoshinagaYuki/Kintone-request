@@ -6,3 +6,8 @@ export function updateRequestEquipment(parsed:Record<string,unknown>,slot:number
  Object.assign(data,{[L.eventBooth]:patch.store,[L.eventBoothName]:patch.store,[L.usageStart]:patch.start,[L.usageEnd]:patch.end,[L.deliveryDate]:patch.delivery,[L.pickupDate]:patch.pickup,'担当者':patch.staff});return{data,equipment,addedSlots:additional.map((_,i)=>count+i)};
 }
 export function rewriteInventoryFmt(raw:string,changed:Record<string,unknown>){const seen=new Set<string>();const lines=raw.split(/\r?\n/).map(line=>{const m=line.match(/^([^:：]+)[:：](.*)$/);if(!m)return line;const key=m[1].trim();if(!(key in changed))return line;seen.add(key);return `${key}：${String(changed[key]??'')}`;});for(const [key,value]of Object.entries(changed))if(!seen.has(key))lines.push(`${key}：${String(value??'')}`);return lines.join('\n');}
+
+/** Calendar projections (including legacy/hidden rows) must never become new request equipment. */
+export function assertEquipmentEditIntent(before:Record<string,unknown>,after:Record<string,unknown>,allowedSlots:number[]){
+ for(let slot=0;slot<5;slot++){const key=equipmentLabel(slot+1);if(String(before[key]??'').trim()!==String(after[key]??'').trim()&&!allowedSlots.includes(slot))throw Error('機器構成が申請内容と一致しません。台数は変更せず、申請内容を確認してください');}
+}
