@@ -20,6 +20,7 @@ export async function prepareMonthlyBilling(db:SupabaseClient,request:any,actor:
  if(request.inventory_parent_request_id||request.parsed_data?._inventory_copy||request.parsed_data?._monthly_root)throw Error('延長・分割済みの申請は重ねて分割できません');
  const chain=await db.from('inventory_copy_requests').select('id').or(`child_request_id.eq.${request.id},parent_key.eq.request:${request.id}`).neq('state','cancelled').limit(1);if(chain.error||chain.data?.length)throw Error('すでに延長先のある申請は分割できません');
  const model=await loadInventoryModel(db,'','all');const first=rows[0],last=rows[rows.length-1];const base={...request.parsed_data,...request.approved_contents};
+ if(base._internal_rental_fee!=null&&rows.some(r=>r.sales===''))throw Error('機器代を指定した請求分割では、各請求行の売上を入力してください。全体金額を各月に重複計上しないためです');
  const full={...base,'利用開始日':first.start,'利用最終日':last.end,_inventory_usage_start:first.start,_inventory_usage_end:last.end,'配送日付':first.delivery,'集荷日付':last.pickup,_inventory_delivery_required:!!first.delivery,_inventory_pickup_required:!!last.pickup};
  const prepared=registeredEditCandidates(model,request,full,request.approved_staff_name||request.company_staff_name_input||'');
  for(const r of prepared.previous)await assertCopySourceEditable(db,r.booking.key!);

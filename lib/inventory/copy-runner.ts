@@ -1,3 +1,4 @@
+import {loadRentalPricing} from '../allmight/price-catalog';
 import {ensureStaffReview} from '@/lib/staff-review/server';
 import{transportFromRequest}from'./shipping-record';
 import'server-only';
@@ -15,7 +16,7 @@ const token=crypto.randomUUID(),claim=await db.rpc('claim_inventory_copy',{p_id:
  const schedule=slotSchedule(candidates),existing=slotSchedule(others);if(schedule.some(c=>existing.some(e=>c.item_id===e.item_id&&c.unit_number===e.unit_number&&c.group_key!==e.group_key&&c.occupied_from<=e.occupied_to&&e.occupied_from<=c.occupied_to)))throw Error('確保期間が別の予定と重なっています。機器番号を確認してください');assertScreenCapacity(model,candidates,others);
  const config=await getVersionedConfig(db,c.data.form_type_id,c.data.form_type_version);const mapping=(config?.field_mapping??(c.data.form_types as any)?.field_mapping)as FieldMapping;
  // Both shipping directions start disabled until the new invoice and shipping record exist.
- const draft=inventoryCopyDraft(parsed,mapping,id,job.source_snapshot.management_no||'未発行');
+ const draft=inventoryCopyDraft(parsed,mapping,id,job.source_snapshot.management_no||'未発行',await loadRentalPricing(db));
  await normalizeRecordItems(db,'オールマイト',draft);
  const result=await executeExtension({...(parsed._inventory_transport&&typeof parsed._inventory_transport==='object'?parsed._inventory_transport as import('./charter').InventoryArrangement:{}),childId:id,allowClearedParentPickup:true,parentRecordId:job.source_snapshot.record_id??'',parentNumber:job.source_snapshot.management_no||'',parentUsageEnd:job.source_snapshot.usage_end,parentPickupDate:job.source_snapshot.pickup_date??'',pickupDate:parsed[L.pickupDate]||'',pickupRequired:parsed['_inventory_pickup_required']!==false,deliveryRequired:parsed['_inventory_delivery_required']===true,cancelParentPickup:parsed['_inventory_delivery_required']===false&&!!job.source_snapshot.record_id,draft,progress:job.progress as Progress},{
  checkpoint:async progress=>{const r=await db.from('inventory_copy_requests').update({progress}).eq('id',id).eq('lease_token',token).select('id').maybeSingle();if(r.error||!r.data)throw Error('登録の進捗を保存できません');},

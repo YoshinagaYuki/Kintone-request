@@ -1,3 +1,4 @@
+import {validateRentalPricing} from '@/lib/allmight/price-catalog';
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,6 +22,7 @@ export async function PATCH(
   const kit=await supabase.from('item_name_master').select('inventory_role').eq('id',id).maybeSingle();if(kit.data?.inventory_role==='rental_kit')return NextResponse.json({error:'レンタル品マスタから編集してください'},{status:400});
 
   let body: {
+    rental_pricing?:unknown;
     category?: string;
     name?: string;
     aliases?: string[];
@@ -34,6 +36,8 @@ export async function PATCH(
   }
 
   const update: Record<string, unknown> = {};
+  if(body.rental_pricing!==undefined){try{update.rental_pricing=validateRentalPricing(body.rental_pricing);}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'料金を確認してください'},{status:400});}}
+
   if (typeof body.name === "string") {
     const name = body.name.trim();
     if (!name) return NextResponse.json({ error: "正式名称は必須です" }, { status: 400 });

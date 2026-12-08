@@ -1,3 +1,4 @@
+import {loadRentalPricing} from '../../allmight/price-catalog';
 import {ensureStaffReview} from '@/lib/staff-review/server';
 import{transportFromRequest}from'../shipping-record';
 import { canManageInventoryRequest } from "../request-access";
@@ -37,7 +38,7 @@ if(await ensureStaffReview(childId))return {ok:false as const,error:'担当者�
     if (!mapping?.mappings?.length) throw new Error("申請時点のkintoneマッピングが未設定です");
     const parsed = { ...c.parsed_data } as Record<string,string>;const transport=transportFromRequest(c);if(transport)(parsed as Record<string,unknown>)._inventory_transport=transport;
     if (c.approved_staff_name) parsed["担当者"] = c.approved_staff_name;
-    const draft = extensionDraft(parsed,mapping,childId,p.management_no);
+    const draft = extensionDraft(parsed,mapping,childId,p.management_no,await loadRentalPricing(db));
     await normalizeRecordItems(db,"オールマイト",draft);
     const result = await executeExtension({ ...((parsed as Record<string,unknown>)._inventory_transport as import('../charter').InventoryArrangement??{}),childId, parentRecordId:p.kintone_record_id, parentNumber:p.management_no, parentUsageEnd:p.parsed_data["利用最終日"], parentPickupDate:p.parsed_data["集荷日付"] ?? "", pickupDate:job.pickup_date, draft, progress:job.progress },{
       async checkpoint(progress) {

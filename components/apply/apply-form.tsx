@@ -799,7 +799,8 @@ export function ApplyForm({
             <h2 className="text-sm font-semibold text-gray-800">
               緊急時責任者 <span className="text-xs font-normal text-gray-500">(任意)</span>
             </h2>
-            <div className="mt-3 space-y-3">
+            <button type="button" disabled={!deliveryReceiver.trim()&&!deliveryContact.trim()} onClick={()=>{setEmergencyName(deliveryReceiver);setEmergencyPhone(deliveryContact);}} className="mt-2 min-h-11 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-blue-700 disabled:opacity-40">同上（配送先の受領者・連絡先）</button>
+        <div className="mt-3 space-y-3">
               <div>
                 <label htmlFor={fieldId("emergencyName")} className={labelClass}>氏名</label>
                 <input type="text" id={fieldId("emergencyName")} value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} maxLength={100} className={inputClass} />

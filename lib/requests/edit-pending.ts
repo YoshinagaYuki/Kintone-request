@@ -1,7 +1,7 @@
 import {BILLING_PREFERENCE,validateBillingPreference,billingPreferenceData} from '@/lib/billing-preference';
 import {editRegisteredRequest} from './edit-registered';
 import {reviewAccess,sendStaffReviewMail,ensureStaffReview} from '@/lib/staff-review/server';
-import {savedApprovalFees} from '@/lib/approval-fees';
+import {approvalFees,savedApprovalFees} from '@/lib/approval-fees';
 import {eventShippingDates} from '@/lib/tezukuru-application';
 import {assertKitProducts} from '@/lib/tezukuru-application-server';
 import{parseEmailRecipients}from'@/lib/email-recipients';
@@ -53,6 +53,7 @@ export async function editPendingRequest(
   }
 
   let body: {
+    delivery_fee?:unknown;rental_fee?:unknown;
     billing_parts?:unknown;
     raw_text?: string;
     rental_items?:unknown;
@@ -263,7 +264,7 @@ export async function editPendingRequest(
 
   if(body.billing_parts!==undefined){try{const p=result.data as Record<string,any>;Object.assign(p,billingPreferenceData([]));if(!Array.isArray(body.billing_parts))throw Error('請求の分割を確認してください');if(body.billing_parts.length){const start=p._inventory_usage_start||p['利用開始日']||(validDate(p['配送日付'])?addDays(p['配送日付'],1):'');const end=p._inventory_usage_end||p['利用最終日']||(validDate(p['集荷日付'])?addDays(p['集荷日付'],-1):'');Object.assign(p,billingPreferenceData(validateBillingPreference(body.billing_parts,start,end)));}}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'請求の分割を確認してください']},{status:400});}}
   if(body.billing_parts===undefined)Object.assign(result.data,{_billing_request:request.parsed_data?._billing_request??'',[BILLING_PREFERENCE]:request.parsed_data?.[BILLING_PREFERENCE]??''});
-  const before=request.parsed_data??{};const internal=Object.fromEntries(Object.entries(before).filter(([key])=>(key.startsWith('_inventory_')||key.startsWith('_monthly_'))));Object.assign(result.data,internal,savedApprovalFees(before));if(isTezukuru){if(body.rental_items!==undefined){const kits=await admin.from('item_name_master').select('id,name,is_active').eq('category','tezukuru').eq('inventory_role','rental_kit').eq('is_active',true);if(kits.error)return NextResponse.json({errors:['レンタル品マスタを確認できません']},{status:503});try{const meta=rentalMetadata(validateRentalItems(body.rental_items,kits.data??[],false));await assertKitProducts(admin,result.data,meta._inventory_rental_items.map(l=>l.item_id));Object.assign(result.data,meta);effectiveRawText=rewriteInventoryFmt(effectiveRawText,{'レンタル品一覧':meta['レンタル品一覧']});}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'レンタル品を確認してください']},{status:400});}}for(const [date,key,offset]of[['配送日付','_inventory_usage_start',1],['集荷日付','_inventory_usage_end',-1]]as const)if((result.data[date]!==before[date]||!validDate((result.data as any)[key]))&&validDate(result.data[date]))Object.assign(result.data,{[key]:addDays(result.data[date],offset)});}
+  const before=request.parsed_data??{};const internal=Object.fromEntries(Object.entries(before).filter(([key])=>(key.startsWith('_inventory_')||key.startsWith('_monthly_'))));Object.assign(result.data,internal,savedApprovalFees(before));try{const fees=approvalFees(result.data,body);if(body.delivery_fee!==undefined)delete (result.data as any)._approved_delivery_fee;if(body.rental_fee!==undefined)delete (result.data as any)._internal_rental_fee;Object.assign(result.data,fees);}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'費用を確認してください']},{status:400});}if(isTezukuru){if(body.rental_items!==undefined){const kits=await admin.from('item_name_master').select('id,name,is_active').eq('category','tezukuru').eq('inventory_role','rental_kit').eq('is_active',true);if(kits.error)return NextResponse.json({errors:['レンタル品マスタを確認できません']},{status:503});try{const meta=rentalMetadata(validateRentalItems(body.rental_items,kits.data??[],false));await assertKitProducts(admin,result.data,meta._inventory_rental_items.map(l=>l.item_id));Object.assign(result.data,meta);effectiveRawText=rewriteInventoryFmt(effectiveRawText,{'レンタル品一覧':meta['レンタル品一覧']});}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'レンタル品を確認してください']},{status:400});}}for(const [date,key,offset]of[['配送日付','_inventory_usage_start',1],['集荷日付','_inventory_usage_end',-1]]as const)if((result.data[date]!==before[date]||!validDate((result.data as any)[key]))&&validDate(result.data[date]))Object.assign(result.data,{[key]:addDays(result.data[date],offset)});}
 
   const transport=refreshTransportAddresses(before,result.data);if(transport)Object.assign(result.data,{_inventory_transport:transport});
   const newParsed = result.data;

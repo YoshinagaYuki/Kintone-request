@@ -1,3 +1,4 @@
+import {ItemPricingManager} from '@/components/admin/item-pricing-manager';
 import Link from "next/link";
 import { inventoryEnabled } from "@/lib/inventory/access";
 import { InventoryControls } from "@/components/admin/inventory-controls";
@@ -15,7 +16,7 @@ export default async function ItemsPage() {
 
   const { data } = await supabase
     .from("item_name_master")
-    .select("id, category, name, aliases, sort_order, is_active").or("inventory_role.is.null,inventory_role.eq.background_screen")
+    .select("id, category, name, aliases, sort_order, is_active, rental_pricing").or("inventory_role.is.null,inventory_role.eq.background_screen")
     .order("category", { ascending: true })
     .order("sort_order", { ascending: true });
 
@@ -35,7 +36,7 @@ export default async function ItemsPage() {
       </Link>
       <h1 className="mt-5 text-xl font-bold sm:text-2xl">商品・教材マスタ</h1><p className="mt-2 text-sm text-slate-500">てずくーるの教材の商品名を管理します。貸出キットは「レンタル品マスタ」で別に管理します。</p>
       <p className="mt-3 text-sm text-gray-600">在庫数・内予備数は<Link className="text-blue-600 underline" href="/admin/inventory/allmight">在庫管理表</Link>で商品ごとに設定できます。背景スクリーンは大小共通の備品です。下の在庫設定で保有数を入力してください。</p>
-      <ItemMasterManager items={items} />
+      <ItemMasterManager items={items} /><ItemPricingManager items={(data??[]).filter(i=>i.category==='allmight'&&i.is_active) as any}/>
       {stockResult && (stockResult.error || plans?.error || (plans?.data?.length??0)>=1000 || (stockResult.data?.length ?? 0) >= 1000
         ? <p role="alert" className="mt-4 text-red-700">在庫数を取得できませんでした。DB設定・件数を確認してください。</p>
         : <InventoryControls includeHolds={false} items={items.filter(i => i.category === "allmight" && i.is_active)} staff={[]} stocks={stockResult.data ?? []} plans={plans?.data??[]} />)}

@@ -1,0 +1,13 @@
+begin;
+alter table public.item_name_master add column rental_pricing jsonb not null default '{}'::jsonb check(jsonb_typeof(rental_pricing)='object');
+update public.item_name_master set rental_pricing='{"d3":140000,"d14":210000,"d21":280000,"month":350000,"extra":20000}'::jsonb where category='allmight' and name='スティックキャッチ（ペア）';
+update public.item_name_master set rental_pricing='{"d3":100000,"d14":150000,"d21":200000,"month":250000,"extra":15000}'::jsonb where category='allmight' and name='スティックキャッチ（大）';
+update public.item_name_master set rental_pricing='{"d3":80000,"d14":120000,"d21":160000,"month":200000,"extra":12000}'::jsonb where category='allmight' and name='スティックキャッチ（小）';
+update public.item_name_master set rental_pricing='{"d3":50000,"d14":75000,"d21":100000,"month":125000,"extra":10000}'::jsonb where category='allmight' and name='クレーンゲーム';
+update public.item_name_master set rental_pricing='{"d3":100000,"d14":150000,"d21":200000,"month":250000,"extra":15000}'::jsonb where category='allmight' and name='イライラスティック';
+update public.item_name_master set rental_pricing='{"d3":120000,"d14":180000,"d21":240000,"month":300000,"extra":18000}'::jsonb where category='allmight' and name='ぬりえスタジアム';
+update public.item_name_master set rental_pricing='{"d3":50000,"d14":75000,"d21":100000,"month":125000,"extra":10000}'::jsonb where category='allmight' and name='あひるサンダー';
+update public.item_name_master set rental_pricing='{"d3":40000,"d14":70000,"d21":90000,"month":100000,"extra":10000}'::jsonb where category='allmight' and name='あひるサンダーv2';
+update public.item_name_master set rental_pricing='{"d3":150000,"d14":225000,"d21":300000,"month":375000,"extra":20000}'::jsonb where category='allmight' and name='イライラスティックver.2';
+update public.item_name_master set rental_pricing='{"d3":70000,"d14":140000,"d21":210000,"month":350000,"extra":15000}'::jsonb where category='allmight' and name='JET Cola';
+commit;

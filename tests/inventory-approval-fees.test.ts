@@ -1,8 +1,8 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {approvalFees,applyApprovalFees,parseFee,savedApprovalFees} from '../lib/approval-fees';
 import {inventoryCopyDraft} from '../lib/inventory/extensions/model';
-test('fees preserve zero, reject invalid amounts and keep rental cost out of kintone',()=>{
- const data=approvalFees({'取次店名':'企業'}, {delivery_fee:'0',rental_fee:'12345'});const record:any={};applyApprovalFees(record,data);assert.deepEqual(record,{'配送費':{value:'0'}});assert.equal(data._internal_rental_fee,'12345');assert.equal(data['取次店名'],'企業');assert.equal(parseFee('', '費用'),null);
+test('fees preserve zero, reject invalid amounts and reconcile rental plus delivery through adjustment',()=>{
+ const data=approvalFees({'取次店名':'企業'}, {delivery_fee:'0',rental_fee:'12345'});const record:any={};applyApprovalFees(record,data);assert.deepEqual(record,{'配送費':{value:'0'},'調整額':{value:'-12345'}});assert.equal(data._internal_rental_fee,'12345');assert.equal(data['取次店名'],'企業');assert.equal(parseFee('', '費用'),null);
  for(const v of [-1,'1.5','abc',1000000000,{}])assert.throws(()=>parseFee(v,'費用'));
  assert.equal(approvalFees(data,{delivery_fee:''})._approved_delivery_fee,undefined);assert.equal(approvalFees(data,{})._internal_rental_fee,'12345');
 });
@@ -15,6 +15,6 @@ test('editing application text preserves approval-only fees and zero without cop
  const before={...approvalFees({'取次店名':'旧企業'}, {delivery_fee:'0',rental_fee:'15000'}),unrelated:'old'};
  const edited={'取次店名':'新企業',...savedApprovalFees(before)};
  assert.deepEqual(edited,{'取次店名':'新企業',_approved_delivery_fee:'0',_internal_rental_fee:'15000'});
- const record:any={};applyApprovalFees(record,edited);assert.deepEqual(record,{'配送費':{value:'0'}});
+ const record:any={};applyApprovalFees(record,edited);assert.deepEqual(record,{'配送費':{value:'0'},'調整額':{value:'-15000'}});
  assert.deepEqual(savedApprovalFees({}),{});
 });

@@ -135,6 +135,7 @@ export default async function RequestEditPage({
 
     const L = ALLMIGHT_FMT_LABELS;
     const initialValues: AllmightInitialValues = {
+      monthlyBilling:!!pd._monthly_root,approvedDeliveryFee:pd._approved_delivery_fee??'',approvedRentalFee:pd._internal_rental_fee??'',
       applicantName: data.applicant_name || (isCopy ? data.company_staff_name_input ?? "" : ""),
       skipApplicantContact: isCopy || (pd as Record<string, unknown>)._inventory_skip_applicant_contact === true,
       applicantPhone: data.applicant_phone ?? "",

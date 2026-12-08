@@ -1,8 +1,8 @@
 /**
  * オールマイト専用: 利用日数・機器別利用金額(①〜⑤)の計算。
  *
- * **本モジュールが料金計算の唯一の正(Single Source of Truth)。**
- * kintone側JavaScriptには依存しない(2026-07-06方針確定。JS側の修正も不要)。
+ * 商品マスタの料金表を受け取り、通常料金を計算する共通アルゴリズム。
+ * 本番の料金はitem_name_master.rental_pricingを利用し、kintone側JSでは再計算しない。
  * kintone登録直前に register-request.ts から applyAllmightPricing() が呼ばれる。
  *
  * 料金体系: 3日 / 14日 / 21日 / 1ヶ月 の4パック(旧28日価格を1ヶ月価格として使用)。
@@ -30,7 +30,7 @@ export type PricingRow = {
 };
 
 /**
- * 料金表(原本: 既存kintone JSの PRICING_TABLE。2026-07-06 全件転記・価格は原本のまま)。
+ * 既存料金の移行用・純粋関数テスト用の基準値。本番呼び出しは商品マスタの料金を渡す。
  * 4番目の価格(旧28日)を「1ヶ月料金」(month)として使用する。
  *
  * ★注意: kintone選択肢の「kidsスペース」は原本料金表に存在しないため未登録
@@ -171,7 +171,7 @@ const EQUIPMENT_PRICE_SLOTS: { equipment: string; price: string }[] = [
  * 「計算」「配送費」「調整額」には触れない。
  * 価格未確定の機器は利用金額を設定せず警告として返す(登録は継続)。
  */
-export function applyAllmightPricing(record: KintoneRecord): { warnings: string[] } {
+export function applyAllmightPricing(record: KintoneRecord, catalog:Record<string,PricingRow>=PRICING_TABLE): { warnings: string[] } {
   const warnings: string[] = [];
 
   const start = typeof record["日付_0"]?.value === "string" ? (record["日付_0"].value as string) : "";
@@ -194,15 +194,17 @@ export function applyAllmightPricing(record: KintoneRecord): { warnings: string[
 
   for (const slot of EQUIPMENT_PRICE_SLOTS) {
     const equipment = record[slot.equipment]?.value;
-    if (typeof equipment !== "string" || !equipment) continue; // 未使用スロット
+    if (typeof equipment !== "string" || !equipment) { record[slot.price]={value:"0"}; continue; }
 
-    const row = PRICING_TABLE[equipment];
+    const row = catalog[equipment];
     if (!row) {
+      record[slot.price]={value:"0"};
       warnings.push(`料金表に未登録の機器のため利用金額を未設定にしました: ${equipment}`);
       continue;
     }
     const price = calcBestPrice(row, days, excessDays);
     if (price === null) {
+      record[slot.price]={value:"0"};
       warnings.push(
         `料金を確定できないため利用金額を未設定にしました: ${equipment}(${days}日)`
       );

@@ -1,4 +1,6 @@
 "use client";
+import {MonthlyBillingManager} from "../admin/monthly-billing-manager";
+import {ApprovalFeeFields} from "../admin/approval-fee-fields";
 import {RegisteredEditRetry} from "./registered-edit-retry";
 import {StaffNameField} from "../admin/staff-name-field";
 import {BillingPreferenceFields} from './billing-preference-fields';
@@ -34,6 +36,7 @@ const BILLING_MONTHS = Array.from({ length: 12 }, (_, i) => `${i + 1}月分`);
 
 /** 編集モードの初期値(申請詳細から parsed_data + 申請者情報を詰めて渡す) */
 export type AllmightInitialValues = {
+  monthlyBilling?:boolean;approvedDeliveryFee?:string;approvedRentalFee?:string;
   applicantName?: string;
   skipApplicantContact?: boolean;
   applicantPhone?: string;
@@ -169,6 +172,7 @@ export function AllmightApplyForm({
   // 伝票番号連絡先 / 緊急時責任者(任意)
   const [slipTo, setSlipTo] = useState(iv.slipTo ?? "");
   const [slipCc, setSlipCc] = useState(iv.slipCc ?? "");
+  const [approvedDeliveryFee,setApprovedDeliveryFee]=useState(iv.approvedDeliveryFee??'');const [approvedRentalFee,setApprovedRentalFee]=useState(iv.approvedRentalFee??'');
   const [emergencyName, setEmergencyName] = useState(iv.emergencyName ?? "");
   const [emergencyPhone, setEmergencyPhone] = useState(iv.emergencyPhone ?? "");
 
@@ -320,6 +324,7 @@ export function AllmightApplyForm({
     let requestedBilling:BillingPart[]=[];
     try{if(!inventory&&billingSplit&&crossesMonth(usageStart,usageEnd))requestedBilling=validateBillingPreference(billingParts,usageStart,usageEnd);}catch(e){setErrors([e instanceof Error?e.message:'請求の分割を確認してください']);setSubmitting(false);return;}
     const payload = {
+      ...(mode==='edit'&&!iv.monthlyBilling?{delivery_fee:approvedDeliveryFee,rental_fee:approvedRentalFee}:{}),
       billing_parts:requestedBilling,
       form_type_id: formTypeId,
       raw_text: rawText,
@@ -388,10 +393,10 @@ export function AllmightApplyForm({
   const req = <span className="text-red-600">*</span>;
   const filledCount = validEquipments(effectiveEquipments).length;
 
-  const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{billingSplit,billingParts,externalStaff,skipApplicantContact,applicantName,applicantPhone,applicantEmail,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
+  const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,skipApplicantContact,applicantName,applicantPhone,applicantEmail,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting||!!savedEditJob} className="min-w-0 space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting||!!savedEditJob} className="min-w-0 space-y-6">{mode==='edit'&&iv.monthlyBilling&&requestId&&<MonthlyBillingManager requestId={requestId}/>} {mode==='edit'&&!iv.monthlyBilling&&<ApprovalFeeFields delivery={approvedDeliveryFee} rental={approvedRentalFee} onDelivery={setApprovedDeliveryFee} onRental={setApprovedRentalFee}/>}
       <button
         type="button"
         onClick={handleBack}
@@ -630,6 +635,7 @@ export function AllmightApplyForm({
         <h2 className="text-sm font-semibold text-gray-800">
           緊急時責任者 <span className="text-xs font-normal text-gray-500">(任意)</span>
         </h2>
+        <button type="button" disabled={!deliveryReceiver.trim()&&!deliveryContact.trim()} onClick={()=>{setEmergencyName(deliveryReceiver);setEmergencyPhone(deliveryContact);}} className="mt-2 min-h-11 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-blue-700 disabled:opacity-40">同上（配送先の受領者・連絡先）</button>
         <div className="mt-3 space-y-3">
           <div>
             <label htmlFor={fieldId("emergencyName")} className={labelClass}>氏名</label>

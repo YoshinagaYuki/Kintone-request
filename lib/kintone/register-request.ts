@@ -1,3 +1,5 @@
+import {loadRentalPricing} from '../allmight/price-catalog';
+import {approvedRentalTarget} from '../approval-fees';
 import {withoutMonthlyMetadata} from '../inventory/monthly-billing';
 import {registerMonthlyRecord} from './monthly-register-record';
 import {isInventoryCreatedRequest} from '../notify/request-origin';
@@ -287,13 +289,14 @@ async function registerRequestInternal(
     // オールマイトのみ: API登録ではkintone JSが発火しないため、
     // 利用日数・利用金額①〜⑤をサーバー側で計算して補完(計算/配送費/調整額には触れない)
     let pricingWarnings: string[] = [];
+    try {
     if (formType.name === "オールマイト") {
-      pricingWarnings = applyAllmightPricing(mapped.record).warnings;
+      pricingWarnings = applyAllmightPricing(mapped.record,await loadRentalPricing(supabase)).warnings;
       pricingWarnings.forEach((w) => console.warn("[pricing]", w));
     }
 
-    applyApprovalFees(mapped.record,parsedData);
-    try {
+    if(appId===10){mapped.record['external_project_id']={value:parsedData._monthly_root?`monthly-billing:${requestId}`:`rental-management:${requestId}`};if(pricingWarnings.length&&parsedData._internal_rental_fee==null)throw Error('商品料金が未設定です。商品マスタの料金または機器代を入力してください');}
+    applyApprovalFees(mapped.record,parsedData,appId);
       const result = parsedData._monthly_root?await registerMonthlyRecord(appId,requestId,mapped.record):await registerRecord(appId, mapped.record);
       recordId = result.recordId;
     } catch (err) {
@@ -337,6 +340,8 @@ async function registerRequestInternal(
       .from("requests")
       .update({ management_no: managementNo })
       .eq("id", requestId);
+
+    if(appId===10){const target=approvedRentalTarget(parsedData,app10Record['配送費']?.value);if(target!==null){const {applyMonthlyRevenue}=await import('./monthly-revenue');await applyMonthlyRevenue(appId,recordId,target);}}
 
     // ---- [4] 配送管理(App11)へ upsert ----
     const shipping = await upsertShippingRecord(managementNo, app10Record, {verifyDates:appId===10});
