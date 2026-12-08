@@ -83,3 +83,6 @@ export function resolveEquipmentCode(equipmentName: string): string | null {
   }
   return null;
 }
+
+/** New products can be transcribed by name before a legacy short code exists. Clear stale codes. */
+export function applyEquipmentCodes(record:import('./mapper').KintoneRecord){for(const {equipmentField,codeField} of EQUIPMENT_CODE_FIELDS){const name=record[equipmentField]?.value;if(typeof name==='string')record[codeField]={value:resolveEquipmentCode(name)??''};}}

@@ -21,3 +21,11 @@ Both application form variants (also reused by internal registration) provide an
 ## Verification
 
 Unit coverage includes exact positive/negative adjustment, explicit zero vs blank, idempotent reapplication, shipping-only preservation, an unknown product with master-supplied rates, clearing removed amount slots, tariff/date changes preserving a fixed quote, invalid tariff rejection, and kintone JS preserving managed values. Production field schema and the original JS were inspected; the original JS is backed up in local Downloads. No existing customer amounts or records were changed as a test and no registration notifications were sent.
+
+## New product transfer: HAJI Check (2026-12-08)
+
+The newly created master uses the exact name `HAJI  Check` (two internal spaces) and already has d3/d14/d21/month/extra tariffs. App10's five rental-equipment dropdowns lacked that exact option. Added it through the app settings UI, preserved all 11 pre-existing options in each field, and deployed the form settings. Verified all five live field definitions now contain the option (12 options each). Confirmed it is selectable in an unsaved kintone create form; no real record or management number was created and no mail was sent.
+
+App11 equipment fields are free-text, so the new name can be copied directly. No short shipping code has been assigned; transfer now explicitly clears unknown or removed equipment codes instead of retaining a prior product's code. Registered edits use the same helper rather than rejecting a new product solely for lacking a legacy code. Existing known codes remain unchanged. Test covers the exact new name, its master-supplied 3-day price, clearing stale/removed codes, and preserving known-code mapping.
+
+Adding future product names still requires matching App10 dropdown options. Tariffs require no JS edits; API tokens do not grant app-setting management access, so this settings synchronization is performed through the authorized admin UI.

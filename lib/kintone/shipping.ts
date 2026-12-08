@@ -19,8 +19,7 @@ import type { KintoneRecord } from "./mapper";
 import {
   SHIPPING_FIELD_MAPPING,
   SHIPPING_MANAGEMENT_NO_FIELD,
-  EQUIPMENT_CODE_FIELDS,
-  resolveEquipmentCode,
+  applyEquipmentCodes,
 } from "./shipping-mapping";
 
 const SHIPPING_APP_ID = Number(process.env.KINTONE_APP_ID_SHIPPING ?? "11");
@@ -29,16 +28,7 @@ const SHIPPING_APP_ID = Number(process.env.KINTONE_APP_ID_SHIPPING ?? "11");
  * 機器コード付与(既存JSの applyDropdownCodeRule 相当)。
  * 配送機器フィールドに値がある場合、判定したコードを対応するドロップダウンへ設定する。
  */
-function applyDropdownCodeRule(record: KintoneRecord): void {
-  for (const { equipmentField, codeField } of EQUIPMENT_CODE_FIELDS) {
-    const equipment = record[equipmentField]?.value;
-    if (typeof equipment !== "string" || !equipment) continue;
-    const code = resolveEquipmentCode(equipment);
-    if (code) {
-      record[codeField] = { value: code };
-    }
-  }
-}
+function applyDropdownCodeRule(record: KintoneRecord): void {applyEquipmentCodes(record);}
 
 /**
  * App10のレコード内容を配送管理へ転記する。

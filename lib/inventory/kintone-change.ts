@@ -6,7 +6,7 @@ import{normalizeRecordItems}from'../item-normalizer';
 import{applyRentalUsageDates}from'./confirmation-shipping';
 import{rentalNote}from'./rental-items';
 import'server-only';
-import type{SupabaseClient}from'@supabase/supabase-js';import{getRecord,findRecords}from'../kintone/client';import{type FieldMapping,type KintoneRecord}from'../kintone/mapper';import{getVersionedConfig}from'../form-types';import{applyAllmightPricing}from'../allmight/pricing';import{SHIPPING_FIELD_MAPPING,EQUIPMENT_CODE_FIELDS,resolveEquipmentCode}from'../kintone/shipping-mapping';import type{PreparedRecordUpdate}from'./sync-model';import{ALLMIGHT_FMT_LABELS as L,equipmentLabel}from'../allmight-fmt';
+import type{SupabaseClient}from'@supabase/supabase-js';import{getRecord,findRecords}from'../kintone/client';import{type FieldMapping,type KintoneRecord}from'../kintone/mapper';import{getVersionedConfig}from'../form-types';import{applyAllmightPricing}from'../allmight/pricing';import{SHIPPING_FIELD_MAPPING,applyEquipmentCodes}from'../kintone/shipping-mapping';import type{PreparedRecordUpdate}from'./sync-model';import{ALLMIGHT_FMT_LABELS as L,equipmentLabel}from'../allmight-fmt';
 export async function prepareInventoryKintoneChange(db:SupabaseClient,request:any,parsed:Record<string,unknown>):Promise<PreparedRecordUpdate[]>{
  if(!request.kintone_record_id)return[];if(request.status!=='registered')throw Error('kintone登録処理が完了してから編集してください');if(!/^\d+$/.test(request.management_no??''))throw Error('申請の管理番号を確認してください');
  const config=await getVersionedConfig(db,request.form_type_id,request.form_type_version);const mapping=(config?.field_mapping??request.form_types?.field_mapping)as FieldMapping;if(!mapping?.mappings)throw Error('申請時点のkintoneマッピングがありません');
@@ -27,7 +27,7 @@ export async function prepareInventoryKintoneChange(db:SupabaseClient,request:an
  if(app===49)applyRentalUsageDates(patch,parsed);
  const updates:PreparedRecordUpdate[]=[];function prepare(app:number,id:string,record:Record<string,{value:unknown}>,desired:KintoneRecord){const before:KintoneRecord={},after:KintoneRecord={};for(const[k,v]of Object.entries(desired)){if(JSON.stringify(record[k]?.value??'')===JSON.stringify(v.value))continue;const old=record[k]?.value??'';if(typeof old!=='string'&&!Array.isArray(old))throw Error('更新対象のkintone項目型を確認してください');before[k]={value:old as string|string[]};after[k]=v;}if(Object.keys(after).length)updates.push({app,id,before,after});}
  prepare(app,String(request.kintone_record_id),source.record,patch);
- const shippingPatch:KintoneRecord={};for(const m of SHIPPING_FIELD_MAPPING)if(patch[m.from])shippingPatch[m.to]=patch[m.from];for(const pair of EQUIPMENT_CODE_FIELDS)if(shippingPatch[pair.equipmentField]){const name=String(shippingPatch[pair.equipmentField].value);const code=resolveEquipmentCode(name);if(name&&!code)throw Error('配送機器のコードを確認してください');shippingPatch[pair.codeField]={value:code??''};}
+ const shippingPatch:KintoneRecord={};for(const m of SHIPPING_FIELD_MAPPING)if(patch[m.from])shippingPatch[m.to]=patch[m.from];applyEquipmentCodes(shippingPatch);
  if(Object.keys(shippingPatch).length){const found=await findRecords(11,`管理番号 = "${request.management_no}"`,['$id']);if(found.length!==1)throw Error('配送管理の同じ管理番号が1件に特定できません。申請の配送連携を確認してください');const id=String(found[0].$id?.value??'');const shipping=await getRecord(11,id);prepare(11,id,shipping.record,shippingPatch);}
  return updates;
 }
