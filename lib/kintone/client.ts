@@ -50,13 +50,15 @@ function getKintoneEnv(): { domain: string; apiTokens: string } {
 async function kintoneApi<T>(
   method: "GET" | "POST" | "PUT",
   path: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  signal?: AbortSignal
 ): Promise<T> {
   const { domain, apiTokens } = getKintoneEnv();
 
   let url = `https://${domain}${path}`;
   const init: RequestInit = {
     method,
+    ...(signal ? { signal } : {}),
     headers: { "X-Cybozu-API-Token": apiTokens },
   };
 
@@ -162,12 +164,14 @@ export async function updateRecord(
 export async function findRecords(
   appId: number,
   query: string,
-  fields?: string[]
+  fields?: string[],
+  signal?: AbortSignal
 ): Promise<KintoneRawRecord[]> {
   const body = await kintoneApi<{ records: KintoneRawRecord[] }>(
     "GET",
     "/k/v1/records.json",
-    { app: appId, query, ...(fields ? { fields } : {}) }
+    { app: appId, query, ...(fields ? { fields } : {}) },
+    signal
   );
   return body.records;
 }
