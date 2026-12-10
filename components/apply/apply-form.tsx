@@ -711,7 +711,7 @@ export function ApplyForm({
           </section>
 
           {/* 配送 */}
-          {inventory?.deliveryRequired!==false&&<section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+          {inventory?.deliveryRequired!==false&&<section id="delivery-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
             <h2 className="text-sm font-semibold text-gray-800">配送</h2>
             <div className="mt-3 space-y-3">
               <div>
@@ -738,7 +738,7 @@ export function ApplyForm({
           </section>}
 
           {/* 集荷 */}
-          {inventory?.pickupRequired!==false&&<section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+          {inventory?.pickupRequired!==false&&<section id="pickup-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
             <h2 className="text-sm font-semibold text-gray-800">集荷</h2>
 
             <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-blue-50 p-2.5 text-sm font-medium text-blue-800">

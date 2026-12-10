@@ -545,7 +545,7 @@ export function AllmightApplyForm({
       </section>
 
       {/* 配送 */}
-      <fieldset className="min-w-0" disabled={!deliveryRequired}><section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+      <fieldset className="min-w-0" disabled={!deliveryRequired}><section id="delivery-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
         <h2 className="text-sm font-semibold text-gray-800">配送{!deliveryRequired?"（不要）":""}</h2>
         <div className="mt-3 space-y-3">
           <div>
@@ -573,7 +573,7 @@ export function AllmightApplyForm({
 
       </fieldset>
       {/* 集荷 */}
-      <fieldset className="min-w-0" disabled={!pickupRequired}><section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+      <fieldset className="min-w-0" disabled={!pickupRequired}><section id="pickup-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
         <h2 className="text-sm font-semibold text-gray-800">集荷{!pickupRequired?"（不要）":""}</h2>
 
         {deliveryRequired&&<label className="mt-3 flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-blue-50 p-2.5 text-sm font-medium text-blue-800">
