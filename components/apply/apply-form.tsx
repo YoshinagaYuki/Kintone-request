@@ -152,6 +152,7 @@ export function ApplyForm({
   const pathname=usePathname();
   const iv = initialValues ?? {};
   const [skipApplicantContact,setSkipApplicantContact]=useState(!!iv.skipApplicantContact);
+  const optionalShippingDetails=!!inventory || mode === "edit";
   const canSkipApplicantContact=!!inventory || (mode === "edit" && !!iv.skipApplicantContact);
   const omitApplicantContact=canSkipApplicantContact && skipApplicantContact;
   const[rentalItems,setRentalItems]=useState<RentalDraft[]>(iv.rentalItems??[]);
@@ -311,19 +312,19 @@ export function ApplyForm({
     // 配送(必須)
     if(inventory?.deliveryRequired!==false){
     if (!deliveryDate.trim()) errs.push("配送日付を入力してください。");
-    if (!deliveryPostal.trim()) errs.push("配送郵便番号を入力してください。");
-    if (!deliveryAddress.trim()) errs.push("配送住所を入力してください。");
-    if (!deliveryReceiver.trim()) errs.push("当日受領者氏名を入力してください。");
-    if (!deliveryContact.trim()) errs.push("配送連絡先を入力してください。");
+    if (!optionalShippingDetails && !deliveryPostal.trim()) errs.push("配送郵便番号を入力してください。");
+    if (!optionalShippingDetails && !deliveryAddress.trim()) errs.push("配送住所を入力してください。");
+    if (!optionalShippingDetails && !deliveryReceiver.trim()) errs.push("当日受領者氏名を入力してください。");
+    if (!optionalShippingDetails && !deliveryContact.trim()) errs.push("配送連絡先を入力してください。");
 
     }
     // 集荷(必須)
     if(inventory?.pickupRequired!==false){
     if (!pickupDate.trim()) errs.push("集荷日付を入力してください。");
-    if (!effPickupPostal.trim()) errs.push("集荷郵便番号を入力してください。");
-    if (!effPickupAddress.trim()) errs.push("集荷住所を入力してください。");
-    if (!effPickupHandover.trim()) errs.push("当日引渡者氏名を入力してください。");
-    if (!effPickupContact.trim()) errs.push("集荷連絡先を入力してください。");
+    if (!optionalShippingDetails && !effPickupPostal.trim()) errs.push("集荷郵便番号を入力してください。");
+    if (!optionalShippingDetails && !effPickupAddress.trim()) errs.push("集荷住所を入力してください。");
+    if (!optionalShippingDetails && !effPickupHandover.trim()) errs.push("当日引渡者氏名を入力してください。");
+    if (!optionalShippingDetails && !effPickupContact.trim()) errs.push("集荷連絡先を入力してください。");
 
     }
     // SNS宣伝(てずくーるのみ必須)
@@ -712,26 +713,26 @@ export function ApplyForm({
 
           {/* 配送 */}
           {inventory?.deliveryRequired!==false&&<section id="delivery-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-gray-800">配送</h2>
+            <h2 className="text-sm font-semibold text-gray-800">配送</h2>{optionalShippingDetails&&<p className="mt-2 text-xs text-slate-500">住所・郵便番号・氏名・連絡先は後から入力できます（空欄可）。</p>}
             <div className="mt-3 space-y-3">
               <div>
                 <label htmlFor={fieldId("deliveryDate")} className={labelClass}>配送日付 {req}</label>
                 <input type="date" id={fieldId("deliveryDate")} readOnly={lockEventDates} aria-readonly={lockEventDates} value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} className={inputClass} />
               </div>
               <div>
-                <label htmlFor={fieldId("deliveryPostal")} className={labelClass}>郵便番号 {req}</label>
+                <label htmlFor={fieldId("deliveryPostal")} className={labelClass}>郵便番号 {!optionalShippingDetails&&req}</label>
                 <input type="text" id={fieldId("deliveryPostal")} value={deliveryPostal} onChange={(e) => setDeliveryPostal(e.target.value)} maxLength={10} inputMode="numeric" placeholder="123-4567" className={inputClass} />
               </div>
               <div>
-                <label htmlFor={fieldId("deliveryAddress")} className={labelClass}>住所 {req}</label>
+                <label htmlFor={fieldId("deliveryAddress")} className={labelClass}>住所 {!optionalShippingDetails&&req}</label>
                 <input type="text" id={fieldId("deliveryAddress")} value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} maxLength={300} placeholder="東京都〇〇区〇〇 1-2-3" className={inputClass} />
               </div>
               <div>
-                <label htmlFor={fieldId("deliveryReceiver")} className={labelClass}>受領者氏名 {req}</label>
+                <label htmlFor={fieldId("deliveryReceiver")} className={labelClass}>受領者氏名 {!optionalShippingDetails&&req}</label>
                 <input type="text" id={fieldId("deliveryReceiver")} value={deliveryReceiver} onChange={(e) => setDeliveryReceiver(e.target.value)} maxLength={100} placeholder="当日の受け取り担当者" className={inputClass} />
               </div>
               <div>
-                <label htmlFor={fieldId("deliveryContact")} className={labelClass}>連絡先 {req}</label>
+                <label htmlFor={fieldId("deliveryContact")} className={labelClass}>連絡先 {!optionalShippingDetails&&req}</label>
                 <input type="tel" id={fieldId("deliveryContact")} value={deliveryContact} onChange={(e) => setDeliveryContact(e.target.value)} maxLength={30} inputMode="tel" placeholder="090-1234-5678" className={inputClass} />
               </div>
             </div>
@@ -739,7 +740,7 @@ export function ApplyForm({
 
           {/* 集荷 */}
           {inventory?.pickupRequired!==false&&<section id="pickup-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-gray-800">集荷</h2>
+            <h2 className="text-sm font-semibold text-gray-800">集荷</h2>{optionalShippingDetails&&<p className="mt-2 text-xs text-slate-500">住所・郵便番号・氏名・連絡先は後から入力できます（空欄可）。</p>}
 
             <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-blue-50 p-2.5 text-sm font-medium text-blue-800">
               <input
@@ -758,19 +759,19 @@ export function ApplyForm({
                 <input type="date" id={fieldId("pickupDate")} readOnly={lockEventDates} aria-readonly={lockEventDates} value={pickupDate} onChange={(e) => setPickupDate(e.target.value)} className={inputClass} />
               </div>
               <div>
-                <label htmlFor={fieldId("effPickupPostal")} className={labelClass}>郵便番号 {req}</label>
+                <label htmlFor={fieldId("effPickupPostal")} className={labelClass}>郵便番号 {!optionalShippingDetails&&req}</label>
                 <input type="text" id={fieldId("effPickupPostal")} value={effPickupPostal} onChange={(e) => setPickupPostal(e.target.value)} readOnly={sameAsDelivery} maxLength={10} inputMode="numeric" placeholder="123-4567" className={sameAsDelivery ? roInputClass : inputClass} />
               </div>
               <div>
-                <label htmlFor={fieldId("effPickupAddress")} className={labelClass}>住所 {req}</label>
+                <label htmlFor={fieldId("effPickupAddress")} className={labelClass}>住所 {!optionalShippingDetails&&req}</label>
                 <input type="text" id={fieldId("effPickupAddress")} value={effPickupAddress} onChange={(e) => setPickupAddress(e.target.value)} readOnly={sameAsDelivery} maxLength={300} placeholder="東京都〇〇区〇〇 1-2-3" className={sameAsDelivery ? roInputClass : inputClass} />
               </div>
               <div>
-                <label htmlFor={fieldId("effPickupHandover")} className={labelClass}>当日引渡者氏名 {req}</label>
+                <label htmlFor={fieldId("effPickupHandover")} className={labelClass}>当日引渡者氏名 {!optionalShippingDetails&&req}</label>
                 <input type="text" id={fieldId("effPickupHandover")} value={effPickupHandover} onChange={(e) => setPickupHandover(e.target.value)} readOnly={sameAsDelivery} maxLength={100} placeholder="当日の引き渡し担当者" className={sameAsDelivery ? roInputClass : inputClass} />
               </div>
               <div>
-                <label htmlFor={fieldId("effPickupContact")} className={labelClass}>連絡先 {req}</label>
+                <label htmlFor={fieldId("effPickupContact")} className={labelClass}>連絡先 {!optionalShippingDetails&&req}</label>
                 <input type="tel" id={fieldId("effPickupContact")} value={effPickupContact} onChange={(e) => setPickupContact(e.target.value)} readOnly={sameAsDelivery} maxLength={30} inputMode="tel" placeholder="090-1234-5678" className={sameAsDelivery ? roInputClass : inputClass} />
               </div>
             </div>

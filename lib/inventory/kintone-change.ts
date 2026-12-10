@@ -1,3 +1,4 @@
+import {confirmationMapping} from './confirmation-shipping';
 import {applyApprovalFees,DELIVERY_FEE_KEY,RENTAL_FEE_KEY} from '../approval-fees';
 import {loadRentalPricing} from '../allmight/price-catalog';
 import {mapInventoryChangedFields} from './change-mapping';
@@ -9,7 +10,7 @@ import'server-only';
 import type{SupabaseClient}from'@supabase/supabase-js';import{getRecord,findRecords}from'../kintone/client';import{type FieldMapping,type KintoneRecord}from'../kintone/mapper';import{getVersionedConfig}from'../form-types';import{applyAllmightPricing}from'../allmight/pricing';import{SHIPPING_FIELD_MAPPING,applyEquipmentCodes}from'../kintone/shipping-mapping';import type{PreparedRecordUpdate}from'./sync-model';import{ALLMIGHT_FMT_LABELS as L,equipmentLabel}from'../allmight-fmt';
 export async function prepareInventoryKintoneChange(db:SupabaseClient,request:any,parsed:Record<string,unknown>):Promise<PreparedRecordUpdate[]>{
  if(!request.kintone_record_id)return[];if(request.status!=='registered')throw Error('kintone登録処理が完了してから編集してください');if(!/^\d+$/.test(request.management_no??''))throw Error('申請の管理番号を確認してください');
- const config=await getVersionedConfig(db,request.form_type_id,request.form_type_version);const mapping=(config?.field_mapping??request.form_types?.field_mapping)as FieldMapping;if(!mapping?.mappings)throw Error('申請時点のkintoneマッピングがありません');
+ const config=await getVersionedConfig(db,request.form_type_id,request.form_type_version);const originalMapping=(config?.field_mapping??request.form_types?.field_mapping)as FieldMapping;const mapping=originalMapping?.mappings?confirmationMapping(originalMapping,parsed):originalMapping;if(!mapping?.mappings)throw Error('申請時点のkintoneマッピングがありません');
  const changed=new Set(Object.keys(parsed).filter(k=>JSON.stringify(parsed[k]??'')!==JSON.stringify(request.parsed_data?.[k]??'')));
  const shippingChanges=([['delivery','_inventory_delivery_required','手配種別'],['pickup','_inventory_pickup_required','集荷_手配種別']] as const).filter(([,key])=>changed.has(key)&&(parsed[key]===false||request.parsed_data?.[key]===false));
  const arrangementChanged=changed.has('_inventory_transport');

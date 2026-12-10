@@ -102,6 +102,7 @@ export function AllmightApplyForm({
   const pathname=usePathname();
   const iv = initialValues ?? {};
   const [skipApplicantContact,setSkipApplicantContact]=useState(!!iv.skipApplicantContact);
+  const optionalShippingDetails=!!inventory || mode === "edit";
   const canSkipApplicantContact=!!inventory || (mode === "edit" && !!iv.skipApplicantContact);
   const omitApplicantContact=canSkipApplicantContact && skipApplicantContact;
 
@@ -264,19 +265,19 @@ export function AllmightApplyForm({
     // 配送(必須)
     if(deliveryRequired){
     if (!deliveryDate.trim()) errs.push("配送日付を入力してください。");
-    if (!deliveryPostal.trim()) errs.push("配送の郵便番号を入力してください。");
-    if (!deliveryAddress.trim()) errs.push("配送先住所を入力してください。");
-    if (!deliveryReceiver.trim()) errs.push("配送の受領者氏名を入力してください。");
-    if (!deliveryContact.trim()) errs.push("配送の連絡先を入力してください。");
+    if (!optionalShippingDetails && !deliveryPostal.trim()) errs.push("配送の郵便番号を入力してください。");
+    if (!optionalShippingDetails && !deliveryAddress.trim()) errs.push("配送先住所を入力してください。");
+    if (!optionalShippingDetails && !deliveryReceiver.trim()) errs.push("配送の受領者氏名を入力してください。");
+    if (!optionalShippingDetails && !deliveryContact.trim()) errs.push("配送の連絡先を入力してください。");
 
     }
     if(pickupRequired){
     // 集荷(必須。実効値で判定=「配送情報と同じ」時は配送の値)
     if (!pickupDate.trim()) errs.push("集荷日付を入力してください。");
-    if (!effPickupPostal.trim()) errs.push("集荷の郵便番号を入力してください。");
-    if (!effPickupAddress.trim()) errs.push("集荷先住所を入力してください。");
-    if (!effPickupReceiver.trim()) errs.push("集荷の受領者氏名を入力してください。");
-    if (!effPickupContact.trim()) errs.push("集荷の連絡先を入力してください。");
+    if (!optionalShippingDetails && !effPickupPostal.trim()) errs.push("集荷の郵便番号を入力してください。");
+    if (!optionalShippingDetails && !effPickupAddress.trim()) errs.push("集荷先住所を入力してください。");
+    if (!optionalShippingDetails && !effPickupReceiver.trim()) errs.push("集荷の受領者氏名を入力してください。");
+    if (!optionalShippingDetails && !effPickupContact.trim()) errs.push("集荷の連絡先を入力してください。");
 
     }
     if (customerRequests.length > MAX_CUSTOMER_REQUESTS)
@@ -546,26 +547,26 @@ export function AllmightApplyForm({
 
       {/* 配送 */}
       <fieldset className="min-w-0" disabled={!deliveryRequired}><section id="delivery-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-800">配送{!deliveryRequired?"（不要）":""}</h2>
+        <h2 className="text-sm font-semibold text-gray-800">配送{!deliveryRequired?"（不要）":""}</h2>{optionalShippingDetails&&<p className="mt-2 text-xs text-slate-500">住所・郵便番号・氏名・連絡先は後から入力できます（空欄可）。</p>}
         <div className="mt-3 space-y-3">
           <div>
             <label htmlFor={fieldId("deliveryDate")} className={labelClass}>配送日付 {req}</label>
             <input type="date" id={fieldId("deliveryDate")} readOnly={lockShippingDates} aria-readonly={lockShippingDates} value={deliveryDate} onInput={(e) => changeShippingDate("delivery",e.currentTarget.value)} onChange={(e) => changeShippingDate("delivery",e.target.value)} className={inputClass} />
           </div>
           <div>
-            <label htmlFor={fieldId("deliveryPostal")} className={labelClass}>郵便番号 {req}</label>
+            <label htmlFor={fieldId("deliveryPostal")} className={labelClass}>郵便番号 {!optionalShippingDetails&&req}</label>
             <input type="text" id={fieldId("deliveryPostal")} value={deliveryPostal} onChange={(e) => setDeliveryPostal(e.target.value)} maxLength={10} inputMode="numeric" placeholder="123-4567" className={inputClass} />
           </div>
           <div>
-            <label htmlFor={fieldId("deliveryAddress")} className={labelClass}>配送先住所 {req}</label>
+            <label htmlFor={fieldId("deliveryAddress")} className={labelClass}>配送先住所 {!optionalShippingDetails&&req}</label>
             <input type="text" id={fieldId("deliveryAddress")} value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} maxLength={300} placeholder="東京都〇〇区〇〇 1-2-3" className={inputClass} />
           </div>
           <div>
-            <label htmlFor={fieldId("deliveryReceiver")} className={labelClass}>受領者氏名 {req}</label>
+            <label htmlFor={fieldId("deliveryReceiver")} className={labelClass}>受領者氏名 {!optionalShippingDetails&&req}</label>
             <input type="text" id={fieldId("deliveryReceiver")} value={deliveryReceiver} onChange={(e) => setDeliveryReceiver(e.target.value)} maxLength={100} placeholder="当日の受け取り担当者" className={inputClass} />
           </div>
           <div>
-            <label htmlFor={fieldId("deliveryContact")} className={labelClass}>連絡先 {req}</label>
+            <label htmlFor={fieldId("deliveryContact")} className={labelClass}>連絡先 {!optionalShippingDetails&&req}</label>
             <input type="tel" id={fieldId("deliveryContact")} value={deliveryContact} onChange={(e) => setDeliveryContact(e.target.value)} maxLength={30} inputMode="tel" placeholder="090-1234-5678" className={inputClass} />
           </div>
         </div>
@@ -574,7 +575,7 @@ export function AllmightApplyForm({
       </fieldset>
       {/* 集荷 */}
       <fieldset className="min-w-0" disabled={!pickupRequired}><section id="pickup-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-800">集荷{!pickupRequired?"（不要）":""}</h2>
+        <h2 className="text-sm font-semibold text-gray-800">集荷{!pickupRequired?"（不要）":""}</h2>{optionalShippingDetails&&<p className="mt-2 text-xs text-slate-500">住所・郵便番号・氏名・連絡先は後から入力できます（空欄可）。</p>}
 
         {deliveryRequired&&<label className="mt-3 flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-blue-50 p-2.5 text-sm font-medium text-blue-800">
           <input
@@ -593,19 +594,19 @@ export function AllmightApplyForm({
             <input type="date" id={fieldId("pickupDate")} readOnly={lockShippingDates} aria-readonly={lockShippingDates} value={pickupDate} onInput={(e) => changeShippingDate("pickup",e.currentTarget.value)} onChange={(e) => changeShippingDate("pickup",e.target.value)} className={inputClass} />
           </div>
           <div>
-            <label htmlFor={fieldId("effPickupPostal")} className={labelClass}>郵便番号 {req}</label>
+            <label htmlFor={fieldId("effPickupPostal")} className={labelClass}>郵便番号 {!optionalShippingDetails&&req}</label>
             <input type="text" id={fieldId("effPickupPostal")} value={effPickupPostal} onChange={(e) => setPickupPostal(e.target.value)} readOnly={sameAsDelivery} maxLength={10} inputMode="numeric" placeholder="123-4567" className={sameAsDelivery ? roInputClass : inputClass} />
           </div>
           <div>
-            <label htmlFor={fieldId("effPickupAddress")} className={labelClass}>集荷先住所 {req}</label>
+            <label htmlFor={fieldId("effPickupAddress")} className={labelClass}>集荷先住所 {!optionalShippingDetails&&req}</label>
             <input type="text" id={fieldId("effPickupAddress")} value={effPickupAddress} onChange={(e) => setPickupAddress(e.target.value)} readOnly={sameAsDelivery} maxLength={300} placeholder="東京都〇〇区〇〇 1-2-3" className={sameAsDelivery ? roInputClass : inputClass} />
           </div>
           <div>
-            <label htmlFor={fieldId("effPickupReceiver")} className={labelClass}>受領者氏名 {req}</label>
+            <label htmlFor={fieldId("effPickupReceiver")} className={labelClass}>受領者氏名 {!optionalShippingDetails&&req}</label>
             <input type="text" id={fieldId("effPickupReceiver")} value={effPickupReceiver} onChange={(e) => setPickupReceiver(e.target.value)} readOnly={sameAsDelivery} maxLength={100} placeholder="当日の受け取り担当者" className={sameAsDelivery ? roInputClass : inputClass} />
           </div>
           <div>
-            <label htmlFor={fieldId("effPickupContact")} className={labelClass}>連絡先 {req}</label>
+            <label htmlFor={fieldId("effPickupContact")} className={labelClass}>連絡先 {!optionalShippingDetails&&req}</label>
             <input type="tel" id={fieldId("effPickupContact")} value={effPickupContact} onChange={(e) => setPickupContact(e.target.value)} readOnly={sameAsDelivery} maxLength={30} inputMode="tel" placeholder="090-1234-5678" className={sameAsDelivery ? roInputClass : inputClass} />
           </div>
         </div>

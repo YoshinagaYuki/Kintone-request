@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {SHIPPING_DETAIL_LABELS,confirmationMapping,applyConfirmationShipping} from '../lib/inventory/confirmation-shipping';
+import {buildKintoneRecord,type FieldMapping,type KintoneRecord} from '../lib/kintone/mapper';
+import {parseFmt} from '../lib/parser/fmt-parser';
+const mapping:FieldMapping={mappings:[{fmt_label:'配送日付',kintone_code:'納品_日付',kintone_type:'DATE',required:true},{fmt_label:'集荷日付',kintone_code:'集荷_日付',kintone_type:'DATE',required:true},...SHIPPING_DETAIL_LABELS.map((label,i)=>({fmt_label:label,kintone_code:`contact_${i}`,kintone_type:'SINGLE_LINE_TEXT' as const,required:true}))]};
+const dates={'配送日付':'2026-12-11','集荷日付':'2026-12-14'};
+test('admin registration and editing can omit all destination details while preserving transport dates',()=>{const config={separator:':',required_labels:mapping.mappings.map(m=>m.fmt_label).filter(label=>!SHIPPING_DETAIL_LABELS.includes(label as any))};const parsed=parseFmt('配送日付: 2026-12-11\n集荷日付: 2026-12-14',config);assert.equal(parsed.ok,true);const data={...dates,_inventory_optional_shipping_details:true};const mapped=buildKintoneRecord(data as any,confirmationMapping(mapping,data));assert.equal(mapped.ok,true);if(mapped.ok){applyConfirmationShipping(mapped.record,data,mapping);assert.equal(mapped.record.納品_日付.value,dates.配送日付);assert.equal(mapped.record.集荷_日付.value,dates.集荷日付);}assert.equal(buildKintoneRecord({},confirmationMapping(mapping,data)).ok,false);});
+test('public applications still require destination details',()=>{assert.equal(buildKintoneRecord(dates,confirmationMapping(mapping,dates)).ok,false);assert.equal(mapping.mappings.every(m=>m.required),true);});
+test('optional details never mean cancel transport or erase already entered information',()=>{const record:KintoneRecord={contact_0:{value:'既存の情報'},手配種別:{value:'通常配送'},集荷_手配種別:{value:'通常配送'}};applyConfirmationShipping(record,{_inventory_confirmation_keys:['hold:x:0'],_inventory_optional_shipping_details:true},mapping);assert.equal(record.contact_0.value,'既存の情報');assert.equal(record.手配種別.value,'通常配送');assert.equal(record.集荷_手配種別.value,'通常配送');});
