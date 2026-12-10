@@ -95,3 +95,67 @@
  .rental-header .rental-mobile>div {gap:5px;}
  .rental-header .rental-mobile>div>a,.rental-header .rental-mobile summary {padding-inline:9px;font-size:12px;}
 }
+
+/* Shared quick access and compact, touch-friendly operational controls. */
+.admin-quick-launch{position:fixed;right:22px;bottom:20px;z-index:35;display:flex;align-items:center;gap:10px;min-height:46px;padding:10px 14px;border:1px solid #d8e1f0;border-radius:14px;background:#fffffff2;color:#344b72;box-shadow:0 5px 24px #14233f18;font-size:12px;font-weight:650;backdrop-filter:blur(14px)}
+.admin-quick-launch:hover{border-color:#9ba9df;background:#f6f8ff}
+.admin-quick-launch kbd,.admin-command-dialog kbd{border:1px solid #dfe5ef;background:#f6f8fc;border-radius:5px;padding:2px 5px;font:10px ui-sans-serif,system-ui;color:#7a88a0}
+.admin-bottom-nav{display:none}
+.admin-command-dialog{width:min(580px,calc(100vw - 24px));max-height:min(740px,85dvh);margin:8dvh auto auto;padding:0;border:1px solid #dae2f0;border-radius:22px;background:#fff;color:#20324f;box-shadow:0 26px 100px #07172a55;overflow:hidden}
+.admin-command-dialog::backdrop{background:#0a193b65;backdrop-filter:blur(5px)}
+.admin-command-dialog[open]{display:flex;flex-direction:column}
+.admin-command-heading{display:flex;align-items:center;justify-content:space-between;padding:22px 24px 16px;gap:14px}
+.admin-command-heading p{color:#8291ad;font-size:10px;letter-spacing:.17em;font-weight:750;margin-bottom:5px}
+.admin-command-heading h2{font-size:20px;letter-spacing:-.02em;font-weight:750}
+.admin-command-heading button{display:flex;align-items:center;gap:6px;min-height:40px;padding:6px 9px;font-size:11px;color:#6c7c96;border-radius:8px}
+.admin-command-search{margin:0 16px 10px;display:flex;align-items:center;gap:10px;border:1px solid #ccd6ee;border-radius:12px;padding:0 12px;background:#f8faff;color:#7486ad}
+.admin-command-search:focus-within{border-color:#7a89dc;box-shadow:0 0 0 3px #6577d515}
+.admin-command-search input{flex:1;min-width:0;padding:14px 0;border:0;background:transparent;font-size:14px;outline:none!important;box-shadow:none}
+.admin-command-search button{min-height:40px;font-size:11px;color:#657597}
+.admin-command-results{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 12px 10px}
+.admin-command-results>a{display:flex;align-items:center;gap:12px;padding:10px 12px;min-height:64px;border:1px solid transparent;border-radius:12px;margin:3px 0}
+.admin-command-results>a:hover,.admin-command-results>a:focus-visible{background:#f0f3ff;border-color:#dce3f7;outline-offset:-2px}
+.admin-command-results>a>div:nth-child(2){flex:1;min-width:0}
+.admin-command-results strong{font-size:13px;font-weight:650;overflow-wrap:anywhere}
+.admin-command-results a div>span{display:block;margin-top:3px;color:#8390a7;font-size:10px}
+.admin-command-results>a>span{color:#99a6bf;font-size:16px}
+.admin-command-results small{font-size:10px;color:#7586ac}
+.admin-command-symbol{display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;background:#edf1fb;border-radius:10px;font-size:19px;color:#697cc3}
+.admin-command-caption{font-size:10px;color:#8290a7;padding:12px 13px 5px}
+.admin-command-results .admin-command-request{background:#eff4ff;border-color:#dce6fb;color:#415fa2}
+.admin-command-dialog footer{display:flex;gap:15px;flex-wrap:wrap;border-top:1px solid #eaf0f8;padding:12px 24px;background:#fafbfd;font-size:10px;color:#98a3b8}
+.admin-request-search{margin-top:18px;padding:17px 20px;border:1px solid #dce5f2;border-radius:15px;background:#ffffffde;box-shadow:0 4px 20px #15294904}
+.admin-request-search>label{display:block;font-size:11px;font-weight:700;color:#5b6e91;margin-bottom:8px}
+.admin-request-search>div{display:flex;gap:8px;align-items:center}
+.admin-request-search input[type=search]{min-width:0;flex:1;min-height:44px;border:1px solid #dce4f0;border-radius:10px;background:#f8faff;padding:10px 12px;font-size:13px}
+.admin-request-search button{min-height:44px;background:linear-gradient(135deg,#596bd6,#475bbd);border:1px solid #4e62c6;color:white;font-weight:650;font-size:12px;border-radius:10px;padding:0 19px;box-shadow:0 3px 8px #445dbe20}
+.admin-request-search a{display:grid;place-items:center;min-height:44px;padding:0 8px;color:#6b7f9e;font-size:12px}
+.admin-request-search>p{margin-top:8px;color:#8a98af;font-size:10px;line-height:1.7}
+.admin-shell .request-status-filter a{min-height:36px;display:inline-flex;align-items:center}
+.admin-shell .request-detail-section{border-radius:16px;overflow:hidden}
+.admin-shell .inventory-editor{border:1px solid #dce5f3;border-radius:20px;box-shadow:0 25px 100px #0d21423b}
+.admin-shell .inventory-editor-header{background:linear-gradient(115deg,#fff,#f4f7ff)}
+.admin-shell :is(input,textarea,select){scroll-margin-block:100px}
+.admin-shell .inventory-product-tabs{scrollbar-width:thin;scrollbar-color:#cbd5ed transparent}
+.admin-shell:has(dialog[open],[aria-modal=true]) :is(.admin-quick-launch,.admin-bottom-nav){visibility:hidden;pointer-events:none}
+@media(max-width:639px){
+ .admin-shell:has(.admin-bottom-nav){padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+ .admin-quick-launch{display:none}
+ .admin-bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:40;display:grid;grid-template-columns:repeat(4,1fr);padding:6px 12px calc(6px + env(safe-area-inset-bottom,0px));border-top:1px solid #dde5f2;background:#ffffffed;backdrop-filter:blur(20px);box-shadow:0 -4px 22px #152a4808}
+ .admin-bottom-nav>a,.admin-bottom-nav>button{min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#8a98af;border-radius:11px;font-size:10px;font-weight:650}
+ .admin-bottom-nav [aria-current=page]{color:#4b60c5;background:#eef2ff}
+ .admin-bottom-nav>a:active,.admin-bottom-nav>button:active{background:#f0f3fb}
+ .admin-shell:has(input:focus,textarea:focus,select:focus) .admin-bottom-nav{visibility:hidden;pointer-events:none}
+ .admin-command-dialog{margin:12px auto auto;max-height:calc(100dvh - 24px);border-radius:18px}
+ .admin-command-heading{padding:18px 17px 14px}
+ .admin-command-heading h2{font-size:18px}
+ .admin-command-search input,.admin-request-search input[type=search]{font-size:16px}
+ .admin-command-dialog footer{display:none}
+ .admin-request-search{padding:14px;border-radius:13px}
+ .admin-request-search button{padding-inline:15px}
+ .admin-shell .request-status-filter{gap:6px}
+ .admin-shell .request-status-filter a{min-height:40px;font-size:11px}
+ .admin-shell .inventory-editor{border-radius:18px;max-height:94dvh}
+ .admin-shell .inventory-editor :is(input[type=text],input[type=tel],input[type=date],input[type=time],select,textarea){font-size:16px;min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){.admin-shell *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

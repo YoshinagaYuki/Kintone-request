@@ -17,6 +17,8 @@ export type RequestListRow = {
   applicant_name: string | null;
   applicant_phone: string | null;
   applicant_email: string | null;
+  store_name?:string;
+  staff_name?:string;
 };
 
 function formatDateTime(iso: string): string {
@@ -141,7 +143,7 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
               </th>
               <th className="px-4 py-3">申請日時</th>
               <th className="px-4 py-3">種別</th>
-              <th className="px-4 py-3">入力者</th>
+              <th className="px-4 py-3">店舗・入力者</th>
               <th className="whitespace-nowrap px-4 py-3">管理番号</th>
               <th className="px-4 py-3">ステータス</th>
               <th className="px-4 py-3"><span className="sr-only">操作</span></th>
@@ -179,7 +181,8 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
                 </td>
                 <td className="px-4 py-3"><span className={`request-business-label ${row.form_type_name.includes("てず")?"is-tezukuru":"is-allmight"}`}>{row.form_type_name}</span></td>
                 <td className="px-4 py-3">
-                  <div className="text-gray-800">{row.applicant_name ?? "-"}</div>
+                  {row.store_name&&<div className="mb-1 font-semibold text-slate-800">{row.store_name}</div>}
+                  <div className="text-gray-600">{row.applicant_name ?? "-"}{row.staff_name&&row.staff_name!==row.applicant_name&&<span className="ml-2 text-xs text-slate-500">担当：{row.staff_name}</span>}</div>
                   {row.applicant_email && (
                     <div className="text-xs text-gray-500">{row.applicant_email}</div>
                   )}
@@ -235,6 +238,8 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
                 <span className="text-sm font-semibold">{row.form_type_name}</span>
                 <RequestProgressBadge status={row.status} review={row.staff_review_state}/>
               </div>
+              {row.store_name&&<p className="mt-2 text-sm font-semibold text-slate-800">{row.store_name}</p>}
+              {row.staff_name&&<p className="mt-1 text-xs text-slate-500">担当：{row.staff_name}</p>}
               {row.applicant_name && (
                 <div className="mt-1 text-xs text-gray-600">入力者: {row.applicant_name}</div>
               )}

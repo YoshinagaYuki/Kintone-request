@@ -1,3 +1,4 @@
+import {requestSearchTerm,requestSearchHref} from '@/lib/admin-quick-navigation';
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { PushPermission } from "@/components/admin/push-permission";
@@ -24,14 +25,18 @@ type Row = {
   applicant_phone: string | null;
   applicant_email: string | null;
   form_types: { name: string } | null;
+  parsed_data: Record<string,unknown> | null;
+  company_staff_name_input:string|null;
+  approved_staff_name:string|null;
 };
 
 export default async function RequestsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; inventory?:string }>;
+  searchParams: Promise<{ status?: string; inventory?:string; q?:string }>;
 }) {
-  const { status, inventory } = await searchParams;
+  const { status, inventory, q } = await searchParams;
+  const term=requestSearchTerm(q);
   const statusFilter = REQUEST_STATUSES.includes(status as RequestStatus)
     ? (status as RequestStatus)
     : null;
@@ -40,13 +45,14 @@ export default async function RequestsPage({
   let query = supabase
     .from("requests")
     .select(
-      "id, staff_review_state, status, management_no, created_at, applicant_name, applicant_phone, applicant_email, form_types(name)"
+      "id, staff_review_state, status, management_no, created_at, applicant_name, applicant_phone, applicant_email, parsed_data, company_staff_name_input, approved_staff_name, form_types(name)"
     )
     .is("deleted_at", null) // 削除済み(ゴミ箱)は通常一覧に表示しない
     .order("created_at", { ascending: false })
     .limit(100);
 
   if (statusFilter) query = query.eq("status", statusFilter);
+  if(term)query=query.or(["management_no","applicant_name","applicant_email","company_staff_name_input","raw_text"].map(field=>`${field}.ilike.%${term}%`).join(","));
 
   const { data, error } = await query;
   const rows: RequestListRow[] = ((data ?? []) as unknown as Row[]).map((row) => ({
@@ -59,6 +65,8 @@ export default async function RequestsPage({
     applicant_name: row.applicant_name,
     applicant_phone: row.applicant_phone,
     applicant_email: row.applicant_email,
+    store_name:String(row.parsed_data?.["イベントブース名"]||row.parsed_data?.["イベントブース"]||""),
+    staff_name:String(row.approved_staff_name||row.company_staff_name_input||row.parsed_data?.["担当者"]||""),
   }));
 
   return (
@@ -81,9 +89,15 @@ export default async function RequestsPage({
         </div>
       </div>
 
+      <form action="/admin/requests" method="get" className="admin-request-search" role="search" aria-label="申請を検索">
+        {statusFilter&&<input type="hidden" name="status" value={statusFilter}/>}
+        <label htmlFor="request-keyword">案件を探す</label><div><input key={term} id="request-keyword" type="search" name="q" maxLength={80} defaultValue={term} placeholder="管理番号・店舗名・担当者・入力者"/><button type="submit">検索</button>{term&&<Link href={requestSearchHref('',statusFilter??undefined)}>解除</Link>}</div>
+        <p>{term?`「${term}」の検索結果：${rows.length}件${rows.length===100?'（先頭100件）':''}`:'管理番号、店舗名、担当者などで過去の申請も検索できます。'}</p>
+      </form>
+
       <nav className="request-status-filter mt-4 flex flex-wrap gap-2 text-sm" aria-label="ステータスで絞り込み">
         <Link
-          href="/admin/requests"
+          href={requestSearchHref(term)}
           className={`rounded-full border px-3 py-1 transition-colors ${!statusFilter ? "border-blue-600 bg-blue-600 text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-100"}`}
         >
           すべて
@@ -91,7 +105,7 @@ export default async function RequestsPage({
         {REQUEST_STATUSES.map((s) => (
           <Link
             key={s}
-            href={`/admin/requests?status=${s}`}
+            href={requestSearchHref(term,s)}
             className={`rounded-full border px-3 py-1 transition-colors ${statusFilter === s ? "border-blue-600 bg-blue-600 text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-100"}`}
           >
             {STATUS_LABELS[s]}
@@ -106,7 +120,7 @@ export default async function RequestsPage({
       )}
 
       {/* 一覧(チェックボックス選択+一括削除つき) */}
-      <RequestsList rows={rows} />
+      <RequestsList key={`${statusFilter??"all"}:${term}`} rows={rows} />
     </main>
   );
 }

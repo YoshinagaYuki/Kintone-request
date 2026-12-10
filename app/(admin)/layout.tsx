@@ -1,3 +1,4 @@
+import {AdminQuickNavigation} from '@/components/admin/admin-quick-navigation';
 import {Suspense} from 'react';
 import {AdminLiveRefresh} from '@/components/admin/admin-live-refresh';
 import {InventoryViewMemory} from '@/components/admin/inventory-view-memory';
@@ -40,6 +41,7 @@ export default async function AdminLayout({
       <AdminHeader />
       <AdminSectionNav/>
       {children}
+      <AdminQuickNavigation/>
     </div></WarehouseCalendarProvider></DraftOwnerProvider>
   );
 }
