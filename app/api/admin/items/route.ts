@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-const CATEGORIES = ["allmight", "tezukuru"];
+
 
 /** 名称マスターの新規作成(管理者のみ。RLSで保護) */
 export async function POST(req: NextRequest) {
@@ -30,7 +30,8 @@ export async function POST(req: NextRequest) {
   if (!name) {
     return NextResponse.json({ error: "正式名称は必須です" }, { status: 400 });
   }
-  if (!CATEGORIES.includes(body.category ?? "")) {
+  const category=typeof body.category==='string'?await supabase.from('item_categories').select('code').eq('code',body.category).maybeSingle():null;
+  if (category?.error||!category?.data) {
     return NextResponse.json({ error: "種別が不正です" }, { status: 400 });
   }
   const aliases = Array.isArray(body.aliases)

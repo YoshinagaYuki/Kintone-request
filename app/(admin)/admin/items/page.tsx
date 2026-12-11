@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 /** 名称正規化マスター管理(CRUD)。middleware により認証必須 */
 export default async function ItemsPage() {
   const supabase = await createClient();
+  const categories=await supabase.from("item_categories").select("code,name").order("sort_order").order("created_at");
 
   const { data } = await supabase
     .from("item_name_master")
@@ -34,9 +35,9 @@ export default async function ItemsPage() {
       <Link href="/admin/requests" className="text-sm text-blue-600 hover:underline">
         ← 申請一覧へ戻る
       </Link>
-      <h1 className="mt-5 text-xl font-bold sm:text-2xl">商品・教材マスタ</h1><p className="mt-2 text-sm text-slate-500">てずくーるの教材の商品名を管理します。貸出キットは「レンタル品マスタ」で別に管理します。</p>
+      <h1 className="mt-5 text-xl font-bold sm:text-2xl">商品・教材マスタ</h1><p className="mt-2 text-sm text-slate-500">事業・ブランドごとの商品名と、てずくーるの教材を管理します。貸出キットは「レンタル品マスタ」で別に管理します。</p>
       <p className="mt-3 text-sm text-gray-600">在庫数・内予備数は<Link className="text-blue-600 underline" href="/admin/inventory/allmight">在庫管理表</Link>で商品ごとに設定できます。背景スクリーンは大小共通の備品です。下の在庫設定で保有数を入力してください。</p>
-      <ItemMasterManager items={items} /><ItemPricingManager items={(data??[]).filter(i=>i.category==='allmight'&&i.is_active) as any}/>
+      {categories.error&&<p role="alert" className="mt-3 text-sm text-rose-700">種別を取得できませんでした。再読み込みしてください。</p>}<ItemMasterManager items={items} categories={categories.data??[]} /><ItemPricingManager items={(data??[]).filter(i=>i.category==='allmight'&&i.is_active) as any}/>
       {stockResult && (stockResult.error || plans?.error || (plans?.data?.length??0)>=1000 || (stockResult.data?.length ?? 0) >= 1000
         ? <p role="alert" className="mt-4 text-red-700">在庫数を取得できませんでした。DB設定・件数を確認してください。</p>
         : <InventoryControls includeHolds={false} items={items.filter(i => i.category === "allmight" && i.is_active)} staff={[]} stocks={stockResult.data ?? []} plans={plans?.data??[]} />)}

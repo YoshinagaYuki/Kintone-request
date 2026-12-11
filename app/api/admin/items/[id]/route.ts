@@ -2,7 +2,7 @@ import {validateRentalPricing} from '@/lib/allmight/price-catalog';
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-const CATEGORIES = ["allmight", "tezukuru"];
+
 
 /** 名称マスターの更新 */
 export async function PATCH(
@@ -19,7 +19,7 @@ export async function PATCH(
     return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
   }
 
-  const kit=await supabase.from('item_name_master').select('inventory_role').eq('id',id).maybeSingle();if(kit.data?.inventory_role==='rental_kit')return NextResponse.json({error:'レンタル品マスタから編集してください'},{status:400});
+  const kit=await supabase.from('item_name_master').select('inventory_role,category').eq('id',id).maybeSingle();if(kit.data?.inventory_role==='rental_kit')return NextResponse.json({error:'レンタル品マスタから編集してください'},{status:400});
 
   let body: {
     rental_pricing?:unknown;
@@ -44,8 +44,14 @@ export async function PATCH(
     update.name = name;
   }
   if (typeof body.category === "string") {
-    if (!CATEGORIES.includes(body.category)) {
+    const category=await supabase.from('item_categories').select('code').eq('code',body.category).maybeSingle();
+    if (category.error||!category.data) {
       return NextResponse.json({ error: "種別が不正です" }, { status: 400 });
+    }
+    if(kit.data&&kit.data.category!==body.category){
+      const [stock,assignments]=await Promise.all([supabase.from('inventory_stock').select('item_id').eq('item_id',id).limit(1),supabase.from('inventory_unit_assignments').select('item_id').eq('item_id',id).limit(1)]);
+      if(stock.error||assignments.error)return NextResponse.json({error:'商品の在庫利用状況を確認できません。再度お試しください。'},{status:503});
+      if(stock.data?.length||assignments.data?.length)return NextResponse.json({error:'在庫管理中の商品は種別を変更できません。新しい種別に別の商品として追加してください。'},{status:409});
     }
     update.category = body.category;
   }

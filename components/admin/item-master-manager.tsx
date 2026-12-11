@@ -1,20 +1,16 @@
 "use client";
 
-import { useState, useId } from "react";
+import { useState, useId, useEffect } from "react";
+import type {ItemCategory} from '@/lib/item-categories';
 import { useRouter } from "next/navigation";
 
 export type ItemRow = {
   id: string;
-  category: "allmight" | "tezukuru";
+  category: string;
   name: string;
   aliases: string[];
   sort_order: number;
   is_active: boolean;
-};
-
-const CATEGORY_LABELS: Record<ItemRow["category"], string> = {
-  allmight: "オールマイト",
-  tezukuru: "てずくーる",
 };
 
 /** 別名入力(改行/カンマ区切り)→配列 */
@@ -26,7 +22,10 @@ function parseAliases(text: string): string[] {
 }
 
 /** 名称正規化マスターのCRUD(管理画面) */
-export function ItemMasterManager({ items }: { items: ItemRow[] }) {
+export function ItemMasterManager({ items,categories }: { items: ItemRow[];categories:ItemCategory[] }) {
+  const [availableCategories,setCategories]=useState(categories),[newCategoryName,setNewCategoryName]=useState(''),[categoryOpen,setCategoryOpen]=useState(false),[categoryMessage,setCategoryMessage]=useState('');
+  useEffect(()=>setCategories(categories),[categories]);
+  const CATEGORY_LABELS=Object.fromEntries(availableCategories.map(c=>[c.code,c.name]));
   const router = useRouter();
   const createPrefix = useId();
   const [busy, setBusy] = useState(false);
@@ -74,6 +73,8 @@ export function ItemMasterManager({ items }: { items: ItemRow[] }) {
     }
   }
 
+  async function createCategory(e:React.FormEvent){e.preventDefault();setBusy(true);setError(null);setCategoryMessage('');try{const response=await fetch('/api/admin/item-categories',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:newCategoryName})});const body=await response.json();if(!response.ok)throw Error(body.error);setCategories(previous=>[...previous,body.category]);setNewCategory(body.category.code);setFilter(body.category.code);setCategoryMessage(`「${body.category.name}」を追加しました。続けて商品を登録できます。`);setNewCategoryName('');setCategoryOpen(false);router.refresh();}catch(e){setError(e instanceof Error?e.message:'種別を追加できませんでした');}finally{setBusy(false);}}
+
   async function create(e: React.FormEvent) {
     e.preventDefault();
     const ok = await call("/api/admin/items", "POST", {
@@ -107,6 +108,7 @@ export function ItemMasterManager({ items }: { items: ItemRow[] }) {
         </p>
       )}
 
+      <section className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold text-indigo-950">商品を分類する種別</h2><p className="mt-1 text-xs text-slate-500">新しい事業・ブランドの名前を追加できます。</p></div><button type="button" disabled={busy} onClick={()=>setCategoryOpen(v=>!v)} className="min-h-11 rounded-lg border border-indigo-200 bg-white px-3 text-sm font-medium text-indigo-700">{categoryOpen?'閉じる':'＋ 種別を追加'}</button></div>{categoryOpen&&<form onSubmit={e=>void createCategory(e)} className="mt-3 flex flex-wrap items-end gap-2"><label className="min-w-0 flex-1 text-xs font-medium">種別名<input aria-label="新しい種別名" autoFocus maxLength={60} required value={newCategoryName} onChange={e=>setNewCategoryName(e.target.value)} placeholder="新しいブランド・事業の名前" className="mt-1 min-h-11 w-full rounded-lg border bg-white px-3 text-base"/></label><button type="submit" disabled={busy||!newCategoryName.trim()} className="min-h-11 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white disabled:opacity-40">{busy?'追加中…':'種別を登録'}</button></form>}{categoryMessage&&<p role="status" className="mt-2 text-xs text-emerald-800">{categoryMessage}</p>}</section>
       {/* 新規追加 */}
       <form
         onSubmit={create}
@@ -119,8 +121,7 @@ export function ItemMasterManager({ items }: { items: ItemRow[] }) {
             onChange={(e) => setNewCategory(e.target.value as ItemRow["category"])}
             className="mt-1 rounded-md border border-gray-300 p-2 text-sm"
           >
-            <option value="allmight">オールマイト</option>
-            <option value="tezukuru">てずくーる</option>
+            {availableCategories.map(category=><option key={category.code} value={category.code}>{category.name}</option>)}
           </select>
         </div>
         <div>
@@ -163,8 +164,8 @@ export function ItemMasterManager({ items }: { items: ItemRow[] }) {
       </form>
 
       {/* 種別フィルタ */}
-      <div className="management-filter mt-4 flex gap-2 text-sm">
-        {(["all", "allmight", "tezukuru"] as const).map((f) => (
+      <div className="management-filter mt-4 flex flex-wrap gap-2 text-sm">
+        {(["all",...availableCategories.map(c=>c.code)]).map((f) => (
           <button
             key={f}
             aria-pressed={filter === f}
@@ -212,8 +213,7 @@ export function ItemMasterManager({ items }: { items: ItemRow[] }) {
                       }
                       className="rounded-md border border-gray-300 p-1.5 text-sm"
                     >
-                      <option value="allmight">オールマイト</option>
-                      <option value="tezukuru">てずくーる</option>
+                      {availableCategories.map(category=><option key={category.code} value={category.code}>{category.name}</option>)}
                     </select>
                   </td>
                   <td role="cell" data-label="正式名称" className="px-4 py-2">
@@ -255,7 +255,7 @@ export function ItemMasterManager({ items }: { items: ItemRow[] }) {
                 </tr>
               ) : (
                 <tr role="row" key={row.id} className={row.is_active ? "" : "bg-gray-50 text-gray-400"}>
-                  <td role="cell" data-label="種別" className="whitespace-nowrap px-4 py-2">{CATEGORY_LABELS[row.category]}</td>
+                  <td role="cell" data-label="種別" className="whitespace-nowrap px-4 py-2">{CATEGORY_LABELS[row.category]??row.category}</td>
                   <td role="cell" data-label="正式名称" className="px-4 py-2 font-medium">{row.name}</td>
                   <td role="cell" data-label="別名" className="px-4 py-2 text-xs text-gray-600">
                     {row.aliases.length > 0 ? row.aliases.join("、") : "-"}
