@@ -65,5 +65,6 @@ export function inventoryCopyDraft(parsed:Record<string,string>,mapping:FieldMap
  const record=extensionDraft({...parsed,[L.pickupDate]:parsed[L.pickupDate]||''},adjusted,childId,parentNumber,catalog);
  if((parsed as Record<string,unknown>)['_inventory_delivery_required']===true){const codes=new Set(['納品_日付','納品_住所','納品_担当者','納品_電話番号','郵便番号','納品_時間']);const mapped=buildKintoneRecord(parsed,{mappings:copyMapping.mappings.filter(m=>codes.has(m.kintone_code))});if(!mapped.ok)throw Error(mapped.errors.join(' / '));Object.assign(record,mapped.record);}
  if((parsed as Record<string,unknown>)['_inventory_pickup_required']!==false){const codes=new Set(['集荷_住所','集荷_担当者','集荷_電話番号','郵便番号_0']);const mapped=buildKintoneRecord(parsed,{mappings:copyMapping.mappings.filter(m=>codes.has(m.kintone_code))});if(!mapped.ok)throw Error(mapped.errors.join(' / '));Object.assign(record,mapped.record);}
+ if((parsed as Record<string,unknown>)['_inventory_copy_additions'])record['文字列__複数行_']={value:`管理番号${parentNumber}からの延長・追加貸出`};
  if((parsed as Record<string,unknown>)['_inventory_pickup_required']===false)record['集荷_日付']={value:''};return record;
 }
