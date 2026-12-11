@@ -19,6 +19,7 @@ export default async function AdminLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   let liveVersion:string|undefined;
+  let inventoryCategories:{code:string;name:string}[]=[];
   let closures:WarehouseClosure[]=[];
   let draftOwner="anonymous";
   let preferred="/admin/requests";
@@ -29,7 +30,7 @@ export default async function AdminLayout({
     draftOwner=user?.id??"anonymous";
     preferred=homePage(user?.user_metadata?.home_start_path);
     const admin = await getCurrentAdmin(supabase);
-    if (admin){const [clock,,calendar]=await Promise.all([supabase.from('inventory_change_clock').select('version').eq('id',1).maybeSingle(),touchLastLogin(createAdminClient(),admin),loadWarehouseClosures(supabase)]);if(clock.data)liveVersion=String(clock.data.version);closures=calendar;}
+    if (admin){const categories=await supabase.from('item_categories').select('code,name').order('sort_order').order('created_at');inventoryCategories=categories.data??[];const [clock,,calendar]=await Promise.all([supabase.from('inventory_change_clock').select('version').eq('id',1).maybeSingle(),touchLastLogin(createAdminClient(),admin),loadWarehouseClosures(supabase)]);if(clock.data)liveVersion=String(clock.data.version);closures=calendar;}
   } catch {
     /* 失敗しても画面表示は止めない */
   }
@@ -38,7 +39,7 @@ export default async function AdminLayout({
     <DraftOwnerProvider value={draftOwner}><WarehouseCalendarProvider closures={closures}><div className="admin-shell min-h-screen">
       <Suspense fallback={null}><AdminLiveRefresh initialVersion={liveVersion}/><InventoryViewMemory/></Suspense>
       <HomeScreenStart preferred={preferred}/>
-      <AdminHeader />
+      <AdminHeader categories={inventoryCategories}/>
       <AdminSectionNav/>
       {children}
       <AdminQuickNavigation/>

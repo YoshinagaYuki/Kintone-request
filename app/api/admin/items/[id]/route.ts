@@ -49,9 +49,9 @@ export async function PATCH(
       return NextResponse.json({ error: "種別が不正です" }, { status: 400 });
     }
     if(kit.data&&kit.data.category!==body.category){
-      const [stock,assignments]=await Promise.all([supabase.from('inventory_stock').select('item_id').eq('item_id',id).limit(1),supabase.from('inventory_unit_assignments').select('item_id').eq('item_id',id).limit(1)]);
-      if(stock.error||assignments.error)return NextResponse.json({error:'商品の在庫利用状況を確認できません。再度お試しください。'},{status:503});
-      if(stock.data?.length||assignments.data?.length)return NextResponse.json({error:'在庫管理中の商品は種別を変更できません。新しい種別に別の商品として追加してください。'},{status:409});
+      const [stock,assignments,localBookings]=await Promise.all([supabase.from('inventory_stock').select('item_id').eq('item_id',id).limit(1),supabase.from('inventory_unit_assignments').select('item_id').eq('item_id',id).limit(1),supabase.from('inventory_local_bookings').select('id').eq('item_id',id).limit(1)]);
+      if(stock.error||assignments.error||localBookings.error)return NextResponse.json({error:'商品の在庫利用状況を確認できません。再度お試しください。'},{status:503});
+      if(stock.data?.length||assignments.data?.length||localBookings.data?.length)return NextResponse.json({error:'在庫管理中の商品は種別を変更できません。新しい種別に別の商品として追加してください。'},{status:409});
     }
     update.category = body.category;
   }

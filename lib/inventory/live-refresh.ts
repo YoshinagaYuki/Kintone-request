@@ -1,4 +1,4 @@
-export function liveRefreshPage(path:string){return /^\/admin\/inventory\/(allmight|tezukuru)$/.test(path)||/^\/admin\/requests(?:\/[\w-]+)?$/.test(path);}
+export function liveRefreshPage(path:string){return /^\/admin\/inventory\/(allmight|tezukuru|custom_[a-f0-9]{32})$/.test(path)||/^\/admin\/requests(?:\/[\w-]+)?$/.test(path);}
 export function shouldRefreshView({visible,online,locked,remote,rendered}:{visible:boolean;online:boolean;locked:boolean;remote:string;rendered:string|undefined}){return visible&&online&&!locked&&rendered!==undefined&&remote!==rendered;}
 export function createRevisionWatcher(ports:{state:()=>{visible:boolean;online:boolean;locked:boolean;rendered:string|undefined};version:()=>Promise<string|null>;accept:(version:string)=>void;refresh:()=>void}){
  let busy=false,stopped=false;
