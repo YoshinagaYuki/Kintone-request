@@ -17,7 +17,7 @@ export default async function ItemsPage() {
 
   const { data } = await supabase
     .from("item_name_master")
-    .select("id, category, name, aliases, sort_order, is_active, rental_pricing").or("inventory_role.is.null,inventory_role.eq.background_screen")
+    .select("id, category, name, aliases, sort_order, is_active, archived_at, rental_pricing").or("inventory_role.is.null,inventory_role.eq.background_screen")
     .order("category", { ascending: true })
     .order("sort_order", { ascending: true });
 

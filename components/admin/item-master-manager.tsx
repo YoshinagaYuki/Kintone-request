@@ -11,6 +11,7 @@ export type ItemRow = {
   aliases: string[];
   sort_order: number;
   is_active: boolean;
+  archived_at?:string|null;
 };
 
 /** 別名入力(改行/カンマ区切り)→配列 */
@@ -30,6 +31,7 @@ export function ItemMasterManager({ items,categories }: { items: ItemRow[];categ
   const createPrefix = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showArchived,setShowArchived]=useState(false);
   const [filter, setFilter] = useState<"all" | ItemRow["category"]>("all");
 
   // 新規作成
@@ -47,7 +49,7 @@ export function ItemMasterManager({ items,categories }: { items: ItemRow[];categ
     sort_order: 0,
   });
 
-  const visible = items.filter((i) => filter === "all" || i.category === filter);
+  const visible = items.filter((i) => (showArchived?!!i.archived_at:!i.archived_at)&&(filter === "all" || i.category === filter));
 
   async function call(path: string, method: string, body?: unknown): Promise<boolean> {
     setBusy(true);
@@ -182,6 +184,7 @@ export function ItemMasterManager({ items,categories }: { items: ItemRow[];categ
       </div>
 
       {/* 一覧 */}
+      <label className="mt-4 flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={showArchived} onChange={e=>{setShowArchived(e.target.checked);setEditingId(null);}}/>削除済みの商品を表示（復元できます）</label>
       <div className="management-table mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-sm">
         <table role="table" className="w-full text-sm">
           <thead role="rowgroup" className="border-b border-gray-200 bg-gray-50 text-left text-xs text-gray-500">
@@ -269,7 +272,7 @@ export function ItemMasterManager({ items,categories }: { items: ItemRow[];categ
                         row.is_active ? "bg-green-100 text-green-800" : "bg-gray-200 text-gray-600"
                       }`}
                     >
-                      {row.is_active ? "有効" : "無効"}
+                      {row.archived_at ? "復元する" : row.is_active ? "有効" : "無効"}
                     </button>
                   </td>
                   <td role="cell" data-label="操作" className="whitespace-nowrap px-4 py-2 text-right">
@@ -289,7 +292,7 @@ export function ItemMasterManager({ items,categories }: { items: ItemRow[];categ
                     </button>
                     <button
                       onClick={() => {
-                        if (window.confirm(`「${row.name}」を削除します。よろしいですか?`)) {
+                        if (window.confirm(`「${row.name}」を一覧と新規選択から外します。過去の予定・在庫履歴は残り、後から復元できます。よろしいですか?`)) {
                           call(`/api/admin/items/${row.id}`, "DELETE");
                         }
                       }}

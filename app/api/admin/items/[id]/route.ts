@@ -59,7 +59,7 @@ export async function PATCH(
     update.aliases = body.aliases.map((a) => String(a).trim()).filter(Boolean);
   }
   if (Number.isInteger(body.sort_order)) update.sort_order = body.sort_order;
-  if (typeof body.is_active === "boolean") update.is_active = body.is_active;
+  if (typeof body.is_active === "boolean") {update.is_active = body.is_active;if(body.is_active)update.archived_at=null;}
 
   if (Object.keys(update).length === 0) {
     return NextResponse.json({ error: "更新項目がありません" }, { status: 400 });
@@ -88,9 +88,9 @@ export async function DELETE(
   }
 
   const kit=await supabase.from('item_name_master').select('inventory_role').eq('id',id).maybeSingle();if(kit.data?.inventory_role==='rental_kit')return NextResponse.json({error:'レンタル品マスタから削除してください'},{status:400});
-  const { error } = await supabase.from("item_name_master").delete().eq("id", id);
+  const { error } = await supabase.from("item_name_master").update({is_active:false,archived_at:new Date().toISOString()}).eq("id", id);
   if (error) {
-    return NextResponse.json({ error: `削除に失敗しました: ${error.message}` }, { status: 500 });
+    return NextResponse.json({ error: "削除できませんでした。画面を更新して再度お試しください。" }, { status: 500 });
   }
   return NextResponse.json({ ok: true });
 }
