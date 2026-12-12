@@ -1,0 +1,19 @@
+import 'server-only';
+import {createAdminClient} from '../supabase/admin';
+import {sendMail} from '../mail/mailer';
+import {RENTAL_REQUIRED_CC} from '../mail/rental-notification-policy';
+export async function sendLocalApplicationMail(id:string,kind:'application'|'approval'){
+ const db=createAdminClient(),application=await db.from('inventory_local_applications').select('payload,category').eq('id',id).single();if(!application.data)return;
+ const p=application.data.payload;
+ const [brand,staff]=await Promise.all([db.from('item_categories').select('name').eq('code',application.data.category).single(),db.from('staff_members').select('email').eq('id',p.staff_id).single()]);
+ let number='';if(kind==='approval'){
+  const booking=await db.from('inventory_local_bookings').select('id,details,start_date,end_date,store_name,cancelled_at,booking_status').eq('source_application_id',id).single();if(!booking.data||booking.data.cancelled_at||booking.data.booking_status!=='registered')return;
+  const job=await db.from('inventory_local_shipping_jobs').select('status,management_no').eq('booking_id',booking.data.id).single();if(job.data?.status!=='succeeded')return;number=job.data.management_no;
+  p.store_name=booking.data.store_name;p.details=booking.data.details;p.start_date=booking.data.start_date;p.end_date=booking.data.end_date;
+ }
+ if(!p.details?.applicant_email)return;
+ const inserted=await db.from('inventory_local_mail').insert({application_id:id,kind});if(inserted.error&&inserted.error.code!=='23505')return;
+ const claimed=await db.from('inventory_local_mail').update({status:'sending',updated_at:new Date().toISOString()}).eq('application_id',id).eq('kind',kind).eq('status','queued').select('application_id');if(!claimed.data?.length)return;
+ const approved=kind==='approval',result=await sendMail({to:p.details.applicant_email,cc:[RENTAL_REQUIRED_CC,...(staff.data?.email?[staff.data.email]:[])],subject:`【${brand.data?.name??'レンタル管理'}】${approved?'貸出内容が確定しました':'申請を受け付けました'}`,text:`${p.details.applicant_name} 様\n\n${approved?'貸出内容が確定しました。':'申請を受け付けました。担当者が確認後、ご案内します。この時点では在庫確保・貸出確定ではありません。'}\n\n${number?'管理番号：'+number+'\n':''}店舗・イベント：${p.store_name}\n利用期間：${p.start_date}〜${p.end_date}\n\n内容についてのご相談は弊社担当者へご連絡ください。`});
+ await db.from('inventory_local_mail').update({status:result.sent?'sent':'failed',updated_at:new Date().toISOString()}).eq('application_id',id).eq('kind',kind).eq('status','sending');
+}

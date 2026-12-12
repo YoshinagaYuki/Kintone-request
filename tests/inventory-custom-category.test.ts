@@ -14,5 +14,5 @@ test('custom inventory includes both transport days in stock usage',()=>{
 });
 test('invalid dates, quantity, revisions and statuses cannot be saved',()=>{
  for(const patch of [{quantity:0},{quantity:1.5},{end_date:'2026-12-11'},{delivery_date:'2026-12-13'},{pickup_date:'2026-12-12'},{revision:-1},{booking_status:'approved'},{staff_id:''},{note:'x'.repeat(2001)}])assert.throws(()=>localBookingInput({...input,...patch}));
- assert.equal(localBookingInput({...input,booking_status:'registered',revision:1}).booking_status,'registered');
+ assert.equal(localBookingInput({...input,booking_status:'registered',revision:1,rental_amount:50000,billing_month:'2026-12'}).booking_status,'registered');
 });

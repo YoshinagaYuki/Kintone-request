@@ -25,6 +25,8 @@ export default async function ApplyTopPage() {
     .eq("is_active", true);
   const activeAppIds = new Set((data ?? []).map((r) => r.kintone_app_id as number));
 
+  const customBusinesses=await supabase.from('inventory_business_settings').select('category,public_slug').eq('applications_enabled',true);
+  const customNames=await supabase.from('item_categories').select('code,name');
   const tezukuruAvailable = activeAppIds.has(49);
   const allmightAvailable = ALLMIGHT_PUBLIC && activeAppIds.has(10);
 
@@ -46,6 +48,7 @@ export default async function ApplyTopPage() {
       </div>
 
       <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {(customBusinesses.data??[]).map(b=><Link key={b.category} href={`/apply/${b.public_slug}`} className="flex flex-col items-center justify-center rounded-2xl border border-indigo-100 bg-white p-6 text-center shadow-sm transition hover:border-indigo-400"><h2 className="text-2xl font-bold tracking-tight text-indigo-800">{customNames.data?.find(c=>c.code===b.category)?.name??b.public_slug}</h2><p className="mt-4 text-sm text-slate-500">コンテンツレンタル</p><span className="mt-4 text-sm font-semibold text-indigo-700">申請する →</span></Link>)}
         {/* てずくーる */}
         <BusinessCard
           available={tezukuruAvailable}

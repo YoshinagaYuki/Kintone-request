@@ -1,0 +1,3 @@
+import {NextResponse} from 'next/server';
+import {inventoryAccess} from '@/lib/inventory/access';
+export async function PATCH(req:Request){const a=await inventoryAccess();if('error' in a)return NextResponse.json({error:a.error},{status:a.status});let id;try{id=(await req.json()).id;if(typeof id!=='string')throw Error();}catch{return NextResponse.json({error:'申請を選択してください'},{status:400});}const result=await a.db.from('inventory_local_applications').update({status:'rejected',reviewed_at:new Date().toISOString()}).eq('id',id).eq('status','pending').select('id');if(result.error||!result.data?.length)return NextResponse.json({error:'最新の申請状態を確認してください'},{status:409});return NextResponse.json({ok:true});}

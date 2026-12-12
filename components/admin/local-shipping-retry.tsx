@@ -1,0 +1,4 @@
+'use client';
+import {useState} from 'react';
+import {useRouter} from 'next/navigation';
+export function LocalShippingRetry({id}:{id:string}){const router=useRouter(),[busy,setBusy]=useState(false),[error,setError]=useState('');return <span><button disabled={busy} className="mt-1 min-h-9 rounded-lg border px-2 text-xs text-indigo-700 disabled:opacity-50" onClick={async()=>{setBusy(true);setError('');try{const r=await fetch('/api/admin/inventory/local-shipping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});const result=await r.json();if(!r.ok||!result.ok)throw Error(result.error||'連携処理中です。3分ほどおいて再度確認してください');router.refresh();}catch(e){setError(e instanceof Error?e.message:'通信に失敗しました');}finally{setBusy(false);}}}>{busy?'連携中…':'再連携'}</button>{error&&<span role="alert" className="mt-1 block max-w-60 text-xs text-rose-700">{error}</span>}</span>;}

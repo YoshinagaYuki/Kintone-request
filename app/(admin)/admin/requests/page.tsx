@@ -71,6 +71,7 @@ export default async function RequestsPage({
 
   return (
     <main className="requests-workspace mx-auto w-full max-w-5xl px-4 py-8 sm:py-10">
+      <Link href="/admin/businesses/ryogames" className="mb-4 inline-flex min-h-11 items-center rounded-xl border border-indigo-100 bg-indigo-50 px-4 text-sm font-medium text-indigo-800">ЯyoGame'Sの申請・売上・請求管理 →</Link>
       {/* 初回のみ通知許可バナー(許可済みなら購読を自動メンテナンス) */}
       <PushPermission />
       {inventory==="unassigned"&&<p role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">承認・kintone登録は完了しましたが、4日間の間隔を満たす空き機器がないか、自動割当に失敗したため未割当があります。在庫管理表で機器番号を確認してください。</p>}

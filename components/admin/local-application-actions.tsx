@@ -1,0 +1,4 @@
+'use client';
+import {useState} from 'react';
+import {useRouter} from 'next/navigation';
+export function LocalApplicationActions({id}:{id:string}){const router=useRouter(),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[error,setError]=useState('');return <div>{!confirm?<button onClick={()=>setConfirm(true)} className="min-h-11 px-3 text-sm text-rose-700">申請を取り下げる</button>:<button disabled={busy} onClick={async()=>{setBusy(true);try{const r=await fetch('/api/admin/business-applications',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});if(!r.ok)throw Error('取下げできませんでした');router.refresh();}catch(e){setError(e instanceof Error?e.message:'通信に失敗しました');}finally{setBusy(false);}}} className="min-h-11 rounded-xl border border-rose-200 px-4 text-sm text-rose-700">取下げを確定</button>}{error&&<p role="alert" className="text-xs text-rose-700">{error}</p>}</div>;}
