@@ -20,7 +20,7 @@ const mobileQuery='(max-width: 639px), (pointer: coarse)';
 const subscribeMobile=(notify:()=>void)=>{const query=window.matchMedia(mobileQuery);query.addEventListener('change',notify);return()=>query.removeEventListener('change',notify);};
 const mobileSnapshot=()=>window.matchMedia(mobileQuery).matches;
 const DAY=46;
-function InventoryBoardContents({item,items,dates,anchor,lanes,staff,version,requests,backgroundDays}:{backgroundDays?:ScreenDay[];item:CapacityItem;items:CapacityItem[];dates:string[];anchor:string;lanes:BoardLane[];staff:{id:string;name:string}[];version:number;requests:InventoryRecord[]}){
+function InventoryBoardContents({item,items,dates,anchor,lanes,staff,version,requests,backgroundDays,onBookingSelect,onEmptySelect}:{onBookingSelect?:(booking:BoardBooking)=>void;onEmptySelect?:(date:string,number:number|null)=>void;backgroundDays?:ScreenDay[];item:CapacityItem;items:CapacityItem[];dates:string[];anchor:string;lanes:BoardLane[];staff:{id:string;name:string}[];version:number;requests:InventoryRecord[]}){
  const mobile=useSyncExternalStore(subscribeMobile,mobileSnapshot,()=>false);
  const [zoom,setZoom]=useState(100),[zoomInput,setZoomInput]=useState("100");const scale=zoom/100;const previousView=useRef({anchor:"",scale});const viewNode=useRef<HTMLDivElement|null>(null);const zoomRef=useRef(zoom);zoomRef.current=zoom;const pinchView=useRef<{left:number;top:number}|null>(null);
  function changeZoom(value:number){const next=Math.max(50,Math.min(150,Math.round(value)));setZoom(next);setZoomInput(String(next));}
@@ -84,7 +84,7 @@ function InventoryBoardContents({item,items,dates,anchor,lanes,staff,version,req
  const router=useRouter();const [selection,setSelection]=useState<{date:string;booking?:BoardBooking;number:number|null;version:number;status:'hold'|'registered';itemId?:string;copy?:boolean}|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");
  const normalCount=lanes.filter(l=>l.kind==="normal").length;
  const locked=(lane:BoardLane,index:number,date:string)=>laneLocked(item,lane,index,normalCount,date);
- function open(date:string,booking?:BoardBooking,number:number|null=null,status:'hold'|'registered'='hold',itemId?:string){setSelection({date,booking,number,version,status,itemId});setError("");}
+ function open(date:string,booking?:BoardBooking,number:number|null=null,status:'hold'|'registered'='hold',itemId?:string){if(onBookingSelect&&booking){onBookingSelect(booking);return;}if(onEmptySelect&&!booking){onEmptySelect(date,number);return;}setSelection({date,booking,number,version,status,itemId});setError("");}
  function clickBooking(date:string,b?:BoardBooking,n:number|null=null,laneItem?:string){if(b?.unitSwitches?.length||b?.sourceUnitSwitches?.length)b=requests.find(r=>r.booking.key===b?.key)?.booking??b;setPreview(null);open(date,b,n,'hold',boardSelectionItem(item.id,requests,b,laneItem));}
  const extensionCases=[...new Map(requests.filter(r=>!r.deleted&&(r.itemId===item.id||lanes.some(l=>l.item?.id===r.itemId))&&r.booking.status!=='blocked'&&r.booking.extensionPossible).sort((a,b)=>a.booking.end.localeCompare(b.booking.end)).map(r=>[r.booking.managementNo,r.booking])).values()];
  return <>

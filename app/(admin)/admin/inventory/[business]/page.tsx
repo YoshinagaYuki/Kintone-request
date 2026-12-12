@@ -7,12 +7,12 @@ import type {LocalBooking} from '@/lib/inventory/custom-category';
 import {isCustomCategory} from '@/lib/inventory/custom-category';
 import {CustomInventory} from '@/components/admin/custom-inventory';
 export const dynamic='force-dynamic';
-export default async function Page({params,searchParams}:{params:Promise<{business:string}>;searchParams:Promise<{product?:string;start?:string;reserve?:string;booking?:string;application?:string}>}){
+export default async function Page({params,searchParams}:{params:Promise<{business:string}>;searchParams:Promise<{product?:string;start?:string;reserve?:string;period?:string;end?:string;booking?:string;application?:string}>}){
  const {business}=await params;if(!isCustomCategory(business))notFound();
  const db=await createClient();if(!isActiveAdmin(await getCurrentAdmin(db)))return <main className="p-8">管理者としてログインしてください。</main>;
  const category=await db.from('item_categories').select('code,name').eq('code',business).single();if(category.error||!category.data)notFound();
  const results=await Promise.all([
-  db.from('item_name_master').select('id,name,is_active').eq('category',business).order('sort_order'),
+  db.from('item_name_master').select('id,name,is_active,unit_number_start').eq('category',business).order('sort_order'),
   db.from('inventory_stock').select('item_id,total_count,reserve_count'),
   db.from('inventory_stock_schedule').select('item_id,effective_date,total_count,reserve_count'),
   loadLocalBookings(db,business).then(data=>({data,error:null})).catch(()=>({data:[],error:true})),
@@ -24,5 +24,5 @@ export default async function Page({params,searchParams}:{params:Promise<{busine
  const initial=await searchParams;let application=null;
  if(initial.application){const app=await db.from('inventory_local_applications').select('id,payload').eq('id',initial.application).eq('category',business).eq('status','pending').maybeSingle();if(app.data)application={...app.data.payload,source_application_id:app.data.id,booking_status:'registered'};}
  const items=(results[0].data??[]).filter(i=>i.is_active||(results[3].data??[]).some(b=>b.item_id===i.id)),stocks=results[1].data??[],plans=results[2].data??[],bookings=results[3].data??[],staff=results[4].data??[],ids=new Set(items.map(i=>i.id));
- return <main className="mx-auto max-w-[1900px] p-4 sm:p-6"><p className="workspace-kicker">貸出スケジュール</p><h1 className="my-3 text-2xl font-bold">{category.data.name} 在庫管理表</h1><p className="mb-5 text-sm text-slate-500">商品ごとの在庫と、納品から集荷までの予定を管理します。</p>{items.length?<CustomInventory category={category.data.code} items={items} stocks={stocks.filter(s=>ids.has(s.item_id))} plans={plans.filter(s=>ids.has(s.item_id))} bookings={bookings.filter(b=>ids.has(b.item_id)) as LocalBooking[]} staff={staff} initial={initial} businessSettings={settings.data} shippingJobs={jobs.filter(j=>bookings.some(b=>b.id===j.booking_id))} application={application}/>:<p>商品を追加すると在庫を設定できます。<Link className="ml-2 text-indigo-700 underline" href="/admin/items">商品マスタを開く</Link></p>}</main>;
+ return <main className="inventory-workspace mx-auto w-full max-w-[1900px] px-4 py-4 sm:px-6"><p className="workspace-kicker">貸出スケジュール</p><h1 className="my-3 text-2xl font-bold tracking-tight text-slate-900">{category.data.name} 在庫管理表</h1><p className="mb-5 text-sm text-slate-500">商品ごとの在庫と、納品から集荷までの予定を管理します。</p>{items.length?<CustomInventory category={category.data.code} items={items} stocks={stocks.filter(s=>ids.has(s.item_id))} plans={plans.filter(s=>ids.has(s.item_id))} bookings={bookings.filter(b=>ids.has(b.item_id)) as LocalBooking[]} staff={staff} initial={initial} businessSettings={settings.data} shippingJobs={jobs.filter(j=>bookings.some(b=>b.id===j.booking_id))} application={application}/>:<p>商品を追加すると在庫を設定できます。<Link className="ml-2 text-indigo-700 underline" href="/admin/items">商品マスタを開く</Link></p>}</main>;
 }
