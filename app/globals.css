@@ -141,3 +141,25 @@ body:has(.inventory-editor), body:has(.inventory-workspace dialog[open]) { overf
 
 .inventory-dense tbody td{padding:0}
 .inventory-dense thead tr:first-child th{line-height:14px;padding-top:4px;padding-bottom:4px}
+
+/* Keep the report frame and actions visible; only the report text scrolls. */
+.warehouse-report-dialog { height: min(86dvh, 850px); }
+.warehouse-report-dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.warehouse-report-controls { display: grid; gap: 10px; padding: 12px 16px; }
+.warehouse-report-list { min-height: 0; overflow: hidden; padding: 0 16px; }
+.warehouse-report-list textarea { display: block; min-height: 0 !important; overflow: auto; overscroll-behavior: contain; }
+.warehouse-report-footer { padding: 12px 16px; }
+.warehouse-report-footer [role="status"] { min-height: 20px; margin-top: 6px; font-size: 12px; line-height: 20px; }
+@media (max-width: 640px), (max-height: 540px) {
+ .warehouse-report-dialog { height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+ .warehouse-report-dialog .inventory-list-header { padding: 10px 12px; }
+ .warehouse-report-controls { gap: 6px; padding: 8px 12px; }
+ .warehouse-report-list { padding: 0 12px; }
+ .warehouse-report-footer { padding: 8px 12px; }
+}
+@media (max-height: 420px) {
+ .warehouse-report-note { display: none; }
+ .warehouse-report-footer { display: flex; align-items: center; gap: 10px; }
+ .warehouse-report-footer button { flex-shrink: 0; padding: 8px 12px; }
+ .warehouse-report-footer [role="status"] { margin-top: 0; }
+}
