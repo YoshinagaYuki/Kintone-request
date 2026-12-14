@@ -1,6 +1,7 @@
 "use client";
 import {PendingCaseCancellations} from './inventory-case-cancel';
 import {WarehouseReport} from './warehouse-report';
+import {withHoldDeadlines,type HoldDeadline} from '@/lib/inventory/hold-deadlines';
 import {useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {localBoardRecords,localBoardLanes} from '@/lib/inventory/local-board';
@@ -22,14 +23,14 @@ import {addDays,validDate} from '@/lib/inventory/gantt';
 import type {LocalBooking} from '@/lib/inventory/custom-category';
 import type {StockSchedule} from '@/lib/inventory/availability';
 type Item={id:string;name:string;is_active?:boolean;unit_number_start?:number};
-export function CustomInventory({category,businessName,version,items,stocks,plans,bookings,staff,initial,shippingJobs=[],application}:{category:string;businessName:string;version:number;items:Item[];stocks:StockRow[];plans:StockSchedule[];bookings:LocalBooking[];staff:Item[];initial:{product?:string;start?:string;reserve?:string;period?:string;end?:string;booking?:string};businessSettings?:{public_slug:string;shipping_enabled:boolean}|null;shippingJobs?:{booking_id:string;management_no:string|null;status:string;error:string|null}[];application?:Partial<LocalBooking>|null}){
+export function CustomInventory({category,businessName,version,items,stocks,plans,bookings,staff,initial,shippingJobs=[],application,deadlines=[]}:{category:string;businessName:string;version:number;items:Item[];stocks:StockRow[];plans:StockSchedule[];bookings:LocalBooking[];staff:Item[];initial:{product?:string;start?:string;reserve?:string;period?:string;end?:string;booking?:string};businessSettings?:{public_slug:string;shipping_enabled:boolean}|null;shippingJobs?:{booking_id:string;management_no:string|null;status:string;error:string|null}[];application?:Partial<LocalBooking>|null;deadlines?:HoldDeadline[]}){
  const router=useRouter(),dialog=useRef<HTMLDialogElement>(null),[selected,setSelected]=useState<{booking:LocalBooking;slot:number}|null>(null),[empty,setEmpty]=useState<{date:string;number:number|null}|null>(null);
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
  const product=items.find(i=>i.id===initial.product)??items[0];
  const start=validDate(initial.start)&&initial.start>='2000-01-01'&&initial.start<='2100-01-01'?initial.start:today;
  const period=['quarter','half','year'].includes(initial.period??'')?initial.period!:'quarter',months=period==='year'?12:period==='half'?6:3,end=validDate(initial.end)?initial.end:addDays(shiftMonth(start,months),-1),count=Math.round((Date.parse(end)-Date.parse(start))/86400000)+1;
  const history=shiftMonth(start,-1),historyCount=Math.round((Date.parse(start)-Date.parse(history))/86400000),dates=Array.from({length:Math.max(0,Math.min(366,count))+historyCount},(_,i)=>addDays(history,i));
- const capacityItems=items.map(i=>({...i,...stocks.find(s=>s.item_id===i.id),schedule:plans.filter(p=>p.item_id===i.id)})),item=capacityItems.find(i=>i.id===product.id)!,records=localBoardRecords(bookings,staff,shippingJobs),model={items:capacityItems,staff,records,allRecords:records,version},stock=stockOn(item,start);
+ const capacityItems=items.map(i=>({...i,category,...stocks.find(s=>s.item_id===i.id),schedule:plans.filter(p=>p.item_id===i.id)})),item=capacityItems.find(i=>i.id===product.id)!,records=withHoldDeadlines(localBoardRecords(bookings,staff,shippingJobs),deadlines),model={items:capacityItems,staff,records,allRecords:records,version},stock=stockOn(item,start);
  const pending=new Set(records.filter(r=>r.itemId===item.id&&r.booking.unitNumber==null&&r.booking.from<=end&&r.booking.to>=start).map(r=>r.booking.bundleKey)).size;
  function close(){dialog.current?.close();setSelected(null);setEmpty(null);const url=new URL(window.location.href);for(const key of ['application','reserve','booking'])url.searchParams.delete(key);window.history.replaceState(null,'',url);router.refresh();}
  function edit(key:string){const [,id,slot]=key.split(':'),b=bookings.find(b=>b.id===id);if(b){setEmpty(null);setSelected({booking:b,slot:Number(slot)||0});dialog.current?.showModal();}}
