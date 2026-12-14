@@ -6,7 +6,7 @@ export function assignBatchUnits(model:InventoryModel,records:InventoryRecord[],
  // A retry after a lost response must retain the already-saved units for these deterministic hold keys.
  choices=choices.map((choice,i)=>{const prior=existing.find(r=>r.itemId===records[i].itemId&&r.booking.key===records[i].booking.key);return choice==='auto'&&prior?prior.booking.unitNumber??null:choice;});
  const result=records.map((r,i)=>({...r,booking:{...r.booking,unitNumber:choices[i]==='auto'?null:unitNumber(choices[i])}}));
- const assigned=new Set<number>();result.forEach((r,i)=>{if(choices[i]!=='auto'){validateNumber(model,r,r.booking.unitNumber);assigned.add(i);}});
+ const assigned=new Set<number>();result.forEach((r,i)=>{if(choices[i]!=='auto'){r.booking.unitNumber=resolveUnitNumber(model,r,r.booking.unitNumber,[...existing,...[...assigned].map(j=>result[j])]);validateNumber(model,r,r.booking.unitNumber);assigned.add(i);}});
  const groups=new Map<string,number[]>();result.forEach((r,i)=>groups.set(r.itemId,[...(groups.get(r.itemId)??[]),i]));
  const reserved=()=>[...existing,...[...assigned].map(i=>result[i])];
  for(const indexes of groups.values()){

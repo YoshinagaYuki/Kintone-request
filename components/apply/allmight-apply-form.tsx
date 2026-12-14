@@ -415,6 +415,7 @@ export function AllmightApplyForm({
       )}
 
 
+      {(mode==='edit'||inventory)&&<p className="mb-3 text-xs text-slate-500">機器番号が重なる場合は、確保期間を通して空いている番号へ自動で振り替えて保存します。</p>}
       {errors.length > 0 && <FormErrorSummary errors={errors} targets={{
         "入力者氏名": fieldId("applicantName"),
         "入力者電話番号": fieldId("applicantPhone"),

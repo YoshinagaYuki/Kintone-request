@@ -16,23 +16,31 @@ export function confirmationConflicts(candidates:InventoryRecord[],existing:Inve
  return result;
 }
 
-export type ConfirmationNumberChange={item:string;from:number|null;to:number;fromDate:string;toDate:string};
-/** Preserve safe explicit assignments; replacements use normal stock and the full automatic shipping/turnaround rules. */
-export function slideConfirmationNumbers(model:InventoryModel,candidates:InventoryRecord[],existing:InventoryRecord[]){
- const assigned:InventoryRecord[]=[],changes:ConfirmationNumberChange[]=[];
- for(const candidate of candidates){
-  const reserved=[...existing,...assigned],number=candidate.booking.unitNumber??null;
-  let valid=true;try{validateNumber(model,candidate,number);}catch{valid=false;}
-  const manual=candidate.booking.manualUnitOverride===true;
-  const collisions=confirmationConflicts(manual?[manualRecord(candidate)]:[candidate],manual?reserved.map(manualRecord):reserved,model.items);
-  if(manual&&number!==null&&(!valid||collisions.length))throw Error('手動指定した番号の利用日・納品日・集荷日が別の予定と重なっています。番号を確認してください');
-  const safe=valid&&number!==null&&!collisions.length&&(manual||!turnaroundWarnings([candidate],reserved).length);
-  if(safe){assigned.push(candidate);continue;}
-  if(shippingPlan(candidate.booking,model.items.find(i=>i.id===candidate.itemId)?.name??'',model.warehouseClosures).unresolved)throw Error('配送先の輸送日数が未確定のため、自動振り替えはできません。往路・復路の日数を確認してください。');
-  let next:number|null;try{next=resolveUnitNumber(model,candidate,'auto',reserved);}catch{throw Error(`${model.items.find(i=>i.id===candidate.itemId)?.name??'商品'}：輸送・返却・点検の期間を通して空いている機器番号がありません。日程または配送条件を確認してください。入力内容は残っています。`);}
+export type ConfirmationNumberChange={key?:string;group?:string;itemId?:string;item:string;from:number|null;to:number;fromDate:string;toDate:string;clearSwitches?:boolean};
+/** Keep every safe choice. A real collision moves only this rental's physical group to a free normal unit. */
+export function slideConfirmationNumbers(model:InventoryModel,candidates:InventoryRecord[],existing:InventoryRecord[],options:{preserveUnassigned?:boolean}={}){
+ const output=candidates.map(r=>({...r,booking:{...r.booking}})),changes:ConfirmationNumberChange[]=[];
+ const groups=new Map<string,InventoryRecord[]>();for(const r of output){const key=JSON.stringify([r.itemId,r.booking.group]);groups.set(key,[...(groups.get(key)??[]),r]);}
+ for(const members of groups.values()){
+  if(options.preserveUnassigned&&members.every(r=>r.booking.unitNumber==null))continue;
+  const outside=output.filter(r=>!members.includes(r)),reserved=[...existing,...outside];
+  const safe=new Set(members.map(r=>r.booking.unitNumber)).size===1&&members.every(candidate=>{
+   const n=candidate.booking.unitNumber??null;if(n===null)return false;
+   try{validateNumber(model,candidate,n);}catch{return false;}
+   const manual=candidate.booking.manualUnitOverride===true;
+   if(confirmationConflicts(manual?[manualRecord(candidate)]:[candidate],manual?reserved.map(manualRecord):reserved,model.items).length)return false;
+   return manual||!turnaroundWarnings([candidate],reserved).length;
+  });
+  if(safe)continue;
+  const reset=members.map(r=>({...r,booking:{...r.booking,unitSwitches:undefined,sourceUnitSwitches:undefined,manualUnitOverride:false}}));
+  if(reset.some(r=>shippingPlan(r.booking,model.items.find(i=>i.id===r.itemId)?.name??'',model.warehouseClosures).unresolved))throw Error('配送先の輸送日数が未確定のため、自動振り替えはできません。往路・復路の日数を確認してください。');
+  // Availability must see the edited spans, rather than the old version of this same physical group.
+  const planModel={...model,records:[...reserved,...reset]};let next:number|null;
+  try{next=resolveUnitNumber(planModel,reset[0],'auto',reserved);}catch{throw Error(`${model.items.find(i=>i.id===members[0].itemId)?.name??'商品'}：確保期間を通して空いている機器番号がありません。日程または配送条件を確認してください。入力内容は残っています。`);}
   if(next==null)throw Error('空き機器番号を確保できませんでした');
-  assigned.push({...candidate,booking:{...candidate.booking,unitNumber:next,manualUnitOverride:false}});
-  const cycle=occupiedCycle(candidate.booking);changes.push({item:model.items.find(i=>i.id===candidate.itemId)?.name??'商品',from:number,to:next,fromDate:cycle.from,toDate:cycle.to});
+  for(const candidate of members){const from=candidate.booking.unitNumber??null,cycle=occupiedCycle(candidate.booking);changes.push({key:candidate.booking.key,group:candidate.booking.group,itemId:candidate.itemId,item:model.items.find(i=>i.id===candidate.itemId)?.name??'商品',from,to:next,fromDate:cycle.from,toDate:cycle.to,clearSwitches:!!candidate.booking.unitSwitches?.length||!!candidate.booking.sourceUnitSwitches?.length});candidate.booking={...candidate.booking,unitNumber:next,unitSwitches:undefined,sourceUnitSwitches:undefined,manualUnitOverride:false};}
  }
- return{records:assigned,changes};
+ return{records:output,changes};
 }
+/** Persisted with the same conflict-checked transaction as the edited dates. */
+export function automaticSlideAssignments(changes:ConfirmationNumberChange[]){return changes.map(c=>({key:c.key,group:c.group,item:c.itemId,number:c.to,clearSwitches:c.clearSwitches===true}));}

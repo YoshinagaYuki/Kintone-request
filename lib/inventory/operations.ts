@@ -1,3 +1,4 @@
+import {manualDateRange} from './manual-dates';
 import{parseTransport,shippingPlan}from'./shipping-policy';
 import{unitSegments}from'./unit-switches';
 import{occupiedCycle}from'./occupied-cycle';
@@ -21,7 +22,14 @@ export function bookingPatch(body:Record<string,unknown>):BookingPatch{
 }
 export function unitNumber(value:unknown){if(value===null||value==='')return null;if(!Number.isInteger(value)||(value as number)<1||(value as number)>250)throw Error('番号は1〜250から選択してください');return value as number;}
 export function resolveUnitNumber(model:InventoryModel,r:InventoryRecord,value:unknown,existing=model.records){
- if(value!=='auto')return unitNumber(value);
+ if(value!=='auto'){
+  const number=unitNumber(value);if(number===null)return null;
+  const candidate={...r,booking:{...r.booking,unitNumber:number}};let valid=true;try{validateNumber(model,candidate,number);}catch{valid=false;}
+  const hard=slotSchedule([{...candidate,booking:{...candidate.booking,...manualDateRange(candidate.booking)}}]);
+  const collisions=slotSchedule(existing.map(e=>({...e,booking:{...e.booking,...manualDateRange(e.booking)}}))).some(e=>hard.some(c=>c.item_id===e.item_id&&c.unit_number===e.unit_number&&c.group_key!==e.group_key&&c.occupied_from<=e.occupied_to&&e.occupied_from<=c.occupied_to));
+  if(valid&&!collisions)return number;
+  r={...r,booking:{...r.booking,unitSwitches:undefined,sourceUnitSwitches:undefined}};
+ }
  const available=availableAutomaticNumbers(model,r,existing);
  available.sort((a,b)=>automaticPackingScore(model,r,a,existing)-automaticPackingScore(model,r,b,existing)||a-b);if(available.length)return available[0];
  throw Error('確保期間を通して空いている番号がありません。日程を調整するか未割当を選択してください');

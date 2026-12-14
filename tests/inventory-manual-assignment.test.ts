@@ -51,10 +51,10 @@ test('unit switches protect only the actual customer dates on each physical unit
 });
 
 import {slideConfirmationNumbers} from '../lib/inventory/confirmation-conflicts';
-test('formal registration retains an explicit manual number but never silently replaces a real collision',()=>{
+test('formal registration retains safe manual rotations and slides a real collision to free equipment',()=>{
  const manual={...next,booking:{...next.booking,manualUnitOverride:true}};
  const result=slideConfirmationNumbers(model([previous]),[manual],[previous]);
  assert.equal(result.records[0].booking.unitNumber,6);assert.equal(result.changes.length,0);
  const actual=rec('collision','2026-12-12','2026-12-13','2026-12-11','2026-12-14');
- assert.throws(()=>slideConfirmationNumbers(model([actual]),[manual],[actual]),/手動指定/);
+ const slid=slideConfirmationNumbers(model([actual]),[manual],[actual]);assert.notEqual(slid.records[0].booking.unitNumber,6);assert.equal(slid.records[0].booking.manualUnitOverride,false);assert.equal(manual.booking.unitNumber,6);
 });

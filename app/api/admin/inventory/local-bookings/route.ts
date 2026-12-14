@@ -35,7 +35,7 @@ export async function POST(req:Request){
   if(base?.revision&&body.revision!==base.revision)throw Error('別の画面で変更されています。画面を更新してください');
   // A note or monetary edit must not change physical assignments. All allocations use the same clock-guarded transaction.
   const physicalChanged=!base||!base.revision||!sameLocalPayload(bookingLines(base),lines)||['start_date','end_date','delivery_date','pickup_date','occupied_from','occupied_to'].some(k=>!sameLocalPayload((base as any)[k],(b as any)[k]));
-  if(physicalChanged){
+  if(physicalChanged||lines.some(l=>l.numbers.some(n=>n!==null))){
    const items=(catalog.data??[]).map(i=>({...i,...stocks.data?.find(s=>s.item_id===i.id),schedule:plans.data?.filter(s=>s.item_id===i.id)}));
    b.equipment_lines=allocateLocalLines(lines,lines.map(l=>({numbers:l.numbers.map(n=>n??'unassigned')})),items,existing.filter(row=>row.id!==b.id),b.occupied_from??b.delivery_date??b.start_date,b.occupied_to??b.pickup_date??b.end_date);
    b.unit_numbers=b.equipment_lines.length===1?b.equipment_lines[0].numbers:[];
