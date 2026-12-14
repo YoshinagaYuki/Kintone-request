@@ -1,7 +1,8 @@
+import {parseEmailRecipients} from '../email-recipients';
 import {validDate} from './gantt';
 import type {LocalBooking} from './custom-category';
-export type LocalDetails={company:string;applicant_name:string;applicant_email:string;applicant_phone:string;delivery_address:string;delivery_postal:string;delivery_recipient:string;delivery_phone:string;pickup_address:string;pickup_postal:string;pickup_recipient:string;pickup_phone:string;emergency_name:string;emergency_phone:string;delivery_arrangement:'normal'|'charter';pickup_arrangement:'normal'|'charter';delivery_time:string;pickup_time:string};
-export const emptyLocalDetails:LocalDetails={company:'',applicant_name:'',applicant_email:'',applicant_phone:'',delivery_address:'',delivery_postal:'',delivery_recipient:'',delivery_phone:'',pickup_address:'',pickup_postal:'',pickup_recipient:'',pickup_phone:'',emergency_name:'',emergency_phone:'',delivery_arrangement:'normal',pickup_arrangement:'normal',delivery_time:'',pickup_time:''};
+export type LocalDetails={slip_to:string;slip_cc:string;company:string;applicant_name:string;applicant_email:string;applicant_phone:string;delivery_address:string;delivery_postal:string;delivery_recipient:string;delivery_phone:string;pickup_address:string;pickup_postal:string;pickup_recipient:string;pickup_phone:string;emergency_name:string;emergency_phone:string;delivery_arrangement:'normal'|'charter';pickup_arrangement:'normal'|'charter';delivery_time:string;pickup_time:string};
+export const emptyLocalDetails:LocalDetails={slip_to:'',slip_cc:'',company:'',applicant_name:'',applicant_email:'',applicant_phone:'',delivery_address:'',delivery_postal:'',delivery_recipient:'',delivery_phone:'',pickup_address:'',pickup_postal:'',pickup_recipient:'',pickup_phone:'',emergency_name:'',emergency_phone:'',delivery_arrangement:'normal',pickup_arrangement:'normal',delivery_time:'',pickup_time:''};
 export function localDetailsInput(value:unknown,required=false):LocalDetails{
  if(value!=null&&(typeof value!=='object'||Array.isArray(value)))throw Error('配送情報を確認してください');
  const input=(value??{}) as Record<string,unknown>,result={...emptyLocalDetails};
@@ -14,7 +15,7 @@ export function localDetailsInput(value:unknown,required=false):LocalDetails{
   if(!['normal','charter'].includes(result[`${kind}_arrangement`]))throw Error('配送・集荷の手配方法を確認してください');
   if(result[`${kind}_time`]&&!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(result[`${kind}_time`]))throw Error('時刻を確認してください');
  }
- if(result.applicant_email&&!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(result.applicant_email))throw Error('メールアドレスを確認してください');
+ for(const key of ['applicant_email','slip_to','slip_cc']as const){if(result[key]){const emails=parseEmailRecipients(result[key]);if(!emails.ok)throw Error('メールアドレスを確認してください');result[key]=emails.emails.join(',');}}
  if(required&&(!result.company||!result.applicant_name||!result.applicant_email||!result.applicant_phone))throw Error('会社名・氏名・メール・電話番号を入力してください');
  return result;
 }

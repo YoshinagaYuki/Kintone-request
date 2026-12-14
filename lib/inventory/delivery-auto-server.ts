@@ -12,6 +12,10 @@ export function completionView(row:Record<string,unknown>){return {key:row.deliv
 export async function autoCheckDeliveries(business:InventoryBusiness,from:string,to:string){
  const db=createAdminClient(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
  async function snapshot(){const model=await loadInventoryModel(db,'',business),rows=deliveryRows(model.records,model.items).filter(r=>r.date>=from&&r.date<=to);return{rows,tracking:await loadWarehouseDeliveryTracking(rows.map(r=>r.managementNo),business==='allmight'?10:49,Number(process.env.KINTONE_APP_ID_SHIPPING??'11'),findRecords)};}
+ return autoCheckDeliverySnapshot(business,from,to,snapshot);
+}
+export async function autoCheckDeliverySnapshot(business:string,from:string,to:string,snapshot:()=>Promise<{rows:DeliveryRow[];tracking:Record<string,import('./delivery-tracking').DeliveryTracking>}>){
+ const db=createAdminClient(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
  const config=await db.from('inventory_delivery_automation_config').select('enabled').eq('singleton',true).single();if(config.error)throw Error('自動確認の設定を取得できませんでした');
  if(config.data.enabled){
   const {rows,tracking}=await snapshot();

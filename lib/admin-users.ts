@@ -133,12 +133,11 @@ export async function findInvalidFormTypeIds(
   ids: string[]
 ): Promise<string[]> {
   if (ids.length === 0) return [];
-  const { data } = await adminClient
-    .from("form_types")
-    .select("id")
-    .in("id", ids);
-  const valid = new Set((data ?? []).map((r) => r.id as string));
-  return ids.filter((id) => !valid.has(id));
+  const legacy=ids.filter(id=>/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)), categories=ids.filter(id=>/^custom_[a-f0-9]{32}$/.test(id));
+  const [forms,brands]=await Promise.all([legacy.length?adminClient.from('form_types').select('id').in('id',legacy):Promise.resolve({data:[],error:null}),categories.length?adminClient.from('item_categories').select('code').in('code',categories):Promise.resolve({data:[],error:null})]);
+  if(forms.error||brands.error)throw Error('担当事業を確認できません');
+  const valid=new Set([...(forms.data??[]).map(r=>r.id),...(brands.data??[]).map(r=>r.code)]);
+  return ids.filter(id=>!valid.has(id));
 }
 
 /**
@@ -159,9 +158,9 @@ export async function setAdminBusinessAndNotify(
   email: boolean | null
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const unique = Array.from(new Set(formTypeIds));
-  const { error } = await adminClient.rpc("set_admin_business_and_notify", {
+  const { error } = await adminClient.rpc("set_admin_all_business_and_notify", {
     p_admin_user_id: adminUserId,
-    p_form_type_ids: unique,
+    p_business_ids: unique,
     p_push: push,
     p_email: email,
   });
@@ -182,4 +181,11 @@ export async function countActiveMasters(
   if (excludeId) query = query.neq("id", excludeId);
   const { count } = await query;
   return count ?? 0;
+}
+
+/** Both legacy form IDs and independent rental brands share the same assignment UI. */
+export async function loadAdminBusinessAssignments(db:SupabaseClient){
+ const [legacy,local]=await Promise.all([db.from('admin_user_businesses').select('admin_user_id,form_type_id'),db.from('admin_user_categories').select('admin_user_id,category')]);
+ if(legacy.error||local.error)throw Error('担当事業を取得できません');
+ return [...(legacy.data??[]),...(local.data??[]).map(r=>({admin_user_id:r.admin_user_id,form_type_id:r.category}))];
 }

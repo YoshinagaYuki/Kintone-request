@@ -18,9 +18,9 @@ export async function sendAdminNewRequestMail(n: NewRequestNotification): Promis
     const admin = createAdminClient();
 
     const { data: biz, error: e1 } = await admin
-      .from("admin_user_businesses")
+      .from(n.formTypeId.startsWith("custom_")?"admin_user_categories":"admin_user_businesses")
       .select("admin_user_id")
-      .eq("form_type_id", n.formTypeId);
+      .eq(n.formTypeId.startsWith("custom_")?"category":"form_type_id", n.formTypeId);
     if (e1) throw new Error(e1.message);
     const ids = Array.from(new Set((biz ?? []).map((r) => r.admin_user_id as string)));
     if (ids.length === 0) {

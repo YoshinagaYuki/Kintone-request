@@ -6,7 +6,7 @@ import {
   type AdminUserRow,
   type BusinessOption,
 } from "@/components/admin/admin-users-manager";
-import { getCurrentAdmin, isActiveAdmin } from "@/lib/admin-users";
+import { getCurrentAdmin, isActiveAdmin, loadAdminBusinessAssignments } from "@/lib/admin-users";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ export default async function AdminUsersPage() {
   // 閲覧者が有効な管理者のときだけ読む(middlewareでも /admin を保護済み)。
   const svc = createAdminClient();
   const { data: biz } = isActiveAdmin(me)
-    ? await svc.from("admin_user_businesses").select("admin_user_id, form_type_id")
+    ? { data: await loadAdminBusinessAssignments(svc) }
     : { data: [] as { admin_user_id: string; form_type_id: string }[] };
   const byAdmin = new Map<string, string[]>();
   for (const row of biz ?? []) {
@@ -54,10 +54,13 @@ export default async function AdminUsersPage() {
     .from("form_types")
     .select("id, name, kintone_app_id")
     .order("kintone_app_id", { ascending: false }); // 49(てずくーる) → 10(オールマイト)
+  const categories=await supabase.from('item_categories').select('code,name').like('code','custom_%').order('sort_order');
   const businessOptions: BusinessOption[] = (forms ?? []).map((f) => ({
     id: f.id as string,
     name: f.name as string,
   }));
+
+  businessOptions.push(...(categories.data??[]).map(c=>({id:c.code,name:c.name})));
 
   return (
     <main className="management-workspace mx-auto w-full max-w-5xl px-4 py-8 sm:py-10">

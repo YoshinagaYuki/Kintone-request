@@ -70,6 +70,7 @@ export type AllmightInitialValues = {
 
 export function AllmightApplyForm({
   formTypeId,
+  submission,
   productOptions,
   mode = "create",
   requestId,
@@ -80,6 +81,7 @@ export function AllmightApplyForm({
   inventory,
 }: {
   formTypeId: string;
+  submission?:{endpoint:string;business:string};
   /** 機器商品の選択肢(オールマイト商品マスターの正式名称) */
   productOptions: string[];
   /** "create"=新規申請(/apply) / "edit"=管理者編集(申請詳細) */
@@ -98,6 +100,7 @@ export function AllmightApplyForm({
 }) {
   const deliveryRequired=inventory?.deliveryRequired??shippingRequirements?.deliveryRequired??true;
   const pickupRequired=inventory?.pickupRequired??shippingRequirements?.pickupRequired??true;
+  const [submissionId]=useState(()=>crypto.randomUUID());
   const router = useRouter();
   const pathname=usePathname();
   const iv = initialValues ?? {};
@@ -365,10 +368,10 @@ export function AllmightApplyForm({
         return;
       }
 
-      const res = await fetch("/api/requests", {
+      const res = await fetch(submission?.endpoint??"/api/requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({...payload,...(submission?{id:submissionId,slug:submission.business}:{})}),
       });
       const body = await res.json().catch(() => null);
       if (res.ok) {
@@ -377,7 +380,7 @@ export function AllmightApplyForm({
         router.push(`/apply/complete?rid=${body?.rid ?? ""}&mail=${mail}`);
         return;
       }
-      setErrors(body?.errors ?? ["送信に失敗しました。時間をおいて再度お試しください。"]);
+      setErrors(body?.errors ?? [body?.error??"送信に失敗しました。時間をおいて再度お試しください。"]);
       window.scrollTo({ top: 0, behavior: "auto" });
     } catch (error) {
       setErrors([error instanceof Error ? error.message : "通信エラーが発生しました。入力は保持しています。"]);

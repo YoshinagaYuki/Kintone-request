@@ -5,7 +5,7 @@ import type {InventoryBusiness} from '@/lib/inventory/business';
 import {mergeDeliveryCompletions,type DeliveryCompletion} from '@/lib/inventory/delivery-completion';
 import {deliveryWeek,deliveriesInWeek,type DeliveryRow} from '@/lib/inventory/deliveries';
 function dateLabel(date:string){return `${Number(date.slice(5,7))}/${Number(date.slice(8))}`;}
-export function InventoryDeliveries({rows,today,business}:{rows:DeliveryRow[];today:string;business:InventoryBusiness}){
+export function InventoryDeliveries({rows,today,business,endpoint='/api/admin/inventory/deliveries'}:{endpoint?:string;rows:DeliveryRow[];today:string;business:string}){
  const dialog=useRef<HTMLDialogElement>(null);const list=useRef<HTMLDivElement>(null);const[week,setWeek]=useState(0);const{monday,friday}=deliveryWeek(today,week);const deliveries=deliveriesInWeek(rows,today,week);
 
  const [opened,setOpened]=useState(false),[reload,setReload]=useState(0);
@@ -18,14 +18,14 @@ export function InventoryDeliveries({rows,today,business}:{rows:DeliveryRow[];to
   if(!opened)return;
   const controller=new AbortController();setTrackingFor('');setTrackingError('');
   const params=new URLSearchParams({business,from:monday,to:friday,tracking:'1'});
-  fetch(`/api/admin/inventory/deliveries?${params}`,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])}).then(async r=>{const body=await r.json();if(!r.ok)throw Error(body.error);if(!body.tracking||typeof body.tracking!=='object')throw Error('配送情報を取得できませんでした');if(!controller.signal.aborted){setTracking(body.tracking);setTrackingFor(rangeKey);}}).catch(error=>{if(!controller.signal.aborted)setTrackingError(error.name==='TimeoutError'?'配送情報の取得に時間がかかっています。再度お試しください。':error.message||'配送情報を取得できませんでした');});
+  fetch(`${endpoint}?${params}`,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])}).then(async r=>{const body=await r.json();if(!r.ok)throw Error(body.error);if(!body.tracking||typeof body.tracking!=='object')throw Error('配送情報を取得できませんでした');if(!controller.signal.aborted){setTracking(body.tracking);setTrackingFor(rangeKey);}}).catch(error=>{if(!controller.signal.aborted)setTrackingError(error.name==='TimeoutError'?'配送情報の取得に時間がかかっています。再度お試しください。':error.message||'配送情報を取得できませんでした');});
   return()=>controller.abort();
  },[opened,business,monday,friday,reload,rangeKey]);
  const[autoError,setAutoError]=useState(''),[autoBusy,setAutoBusy]=useState(false);
  useEffect(()=>{
   if(!opened||!ready)return;
   const controller=new AbortController();
-  async function check(){if(document.visibilityState==='hidden')return;setAutoBusy(true);setAutoError('');try{const r=await fetch('/api/admin/inventory/deliveries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({business,from:monday,to:friday}),signal:controller.signal});const body=await r.json();if(!r.ok||!Array.isArray(body.completions))throw Error('配送の自動確認を完了できませんでした。手動でも確認できます。');if(!controller.signal.aborted)setCompletions(previous=>mergeDeliveryCompletions(previous,body.completions));}catch(error){if(!controller.signal.aborted)setAutoError(error instanceof Error?error.message:'配送状況を確認できませんでした');}finally{if(!controller.signal.aborted)setAutoBusy(false);}}
+  async function check(){if(document.visibilityState==='hidden')return;setAutoBusy(true);setAutoError('');try{const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({business,from:monday,to:friday}),signal:controller.signal});const body=await r.json();if(!r.ok||!Array.isArray(body.completions))throw Error('配送の自動確認を完了できませんでした。手動でも確認できます。');if(!controller.signal.aborted)setCompletions(previous=>mergeDeliveryCompletions(previous,body.completions));}catch(error){if(!controller.signal.aborted)setAutoError(error instanceof Error?error.message:'配送状況を確認できませんでした');}finally{if(!controller.signal.aborted)setAutoBusy(false);}}
   void check();const interval=window.setInterval(()=>void check(),15*60*1000);return()=>{controller.abort();window.clearInterval(interval);};
  },[opened,ready,business,monday,friday,reload]);
  const completedCount=deliveries.filter(row=>completions[row.key]?.completed).length;
@@ -34,7 +34,7 @@ export function InventoryDeliveries({rows,today,business}:{rows:DeliveryRow[];to
   const controller=new AbortController();
   setLoadedFor('');setLoadError('');
   const params=new URLSearchParams({business,from:monday,to:friday});
-  fetch(`/api/admin/inventory/deliveries?${params}`,{cache:'no-store',signal:controller.signal}).then(async response=>{
+  fetch(`${endpoint}?${params}`,{cache:'no-store',signal:controller.signal}).then(async response=>{
    const body=await response.json();
    if(!response.ok)throw Error(body.error||'配送完了の記録を確認できませんでした。');
    if(!Array.isArray(body.completions)||body.completions.some((c:DeliveryCompletion)=>!c||typeof c.key!=='string'||typeof c.completed!=='boolean'))throw Error('配送完了の記録を確認できませんでした。');
@@ -47,7 +47,7 @@ export function InventoryDeliveries({rows,today,business}:{rows:DeliveryRow[];to
   if(!ready||pending.has(row.key))return;
   setPending(previous=>new Set(previous).add(row.key));setSaveErrors(previous=>({...previous,[row.key]:''}));
   try{
-   const response=await fetch('/api/admin/inventory/deliveries',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({business,key:row.key,completed,automatic})});
+   const response=await fetch(endpoint,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({business,key:row.key,completed,automatic})});
    const body=await response.json();
    if(!response.ok)throw Error(body.error||'配送完了を保存できませんでした。');
    if(body.completion?.key!==row.key||typeof body.completion?.completed!=='boolean')throw Error('保存結果を確認できませんでした。一覧を開き直してください。');

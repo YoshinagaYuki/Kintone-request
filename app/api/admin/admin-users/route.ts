@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  loadAdminBusinessAssignments,
   getCurrentAdmin,
   isActiveAdmin,
   recordAdminAudit,
@@ -27,9 +28,7 @@ export async function GET() {
   // 担当事業(form_type_ids)を各管理者へ付与。
   // admin_user_businesses は RLSポリシー無し = service_role 経由でのみ取得(直接SELECT不可)。
   const svc = createAdminClient();
-  const { data: biz } = await svc
-    .from("admin_user_businesses")
-    .select("admin_user_id, form_type_id");
+  const biz=await loadAdminBusinessAssignments(svc);
   const byAdmin = new Map<string, string[]>();
   for (const row of biz ?? []) {
     const key = row.admin_user_id as string;

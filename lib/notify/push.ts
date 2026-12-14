@@ -161,9 +161,9 @@ export async function sendPushToBusiness(
 
     // 1) 当該事業の担当管理者
     const { data: biz, error: e1 } = await supabase
-      .from("admin_user_businesses")
+      .from(formTypeId.startsWith("custom_")?"admin_user_categories":"admin_user_businesses")
       .select("admin_user_id")
-      .eq("form_type_id", formTypeId);
+      .eq(formTypeId.startsWith("custom_")?"category":"form_type_id", formTypeId);
     if (e1) throw new Error(e1.message);
     const adminIds = Array.from(new Set((biz ?? []).map((r) => r.admin_user_id as string)));
     if (adminIds.length === 0) {
