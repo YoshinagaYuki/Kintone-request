@@ -17,3 +17,8 @@ test('delivery aggregation carries all addition dates and destination, omits no-
  const rows=deliveryRows([{itemId:'a',booking},{itemId:'a',booking:{...booking,key:'request:1:1'}},{itemId:'a',booking:{...booking,key:'request:1:2',deliveryRequired:false}},{itemId:'a',booking:{...booking,key:'request:1:3',status:'cancelled'}}],[{id:'a',name:'商品'}]);
  assert.equal(rows.length,1);assert.equal(rows[0].contents[0].quantity,2);assert.deepEqual(rows[0].prefectures,['大阪府']);assert.equal(rows[0].createdAt?.length,1);
 });
+
+test('report prefers saved application destination over stale transport settings',()=>{
+ const booking:any={id:'1',key:'request:1:0',kind:'request',managementNo:'1',store:'店',staff:'担当',status:'registered',delivery:'2026-12-15',deliveryAddress:'愛知県幸田町',transport:{address:''}};
+ const rows=deliveryRows([{itemId:'a',booking}],[{id:'a',name:'商品'}]);assert.deepEqual(rows[0].prefectures,['愛知県']);
+});
