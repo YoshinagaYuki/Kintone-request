@@ -61,6 +61,9 @@ export default async function TrashPage() {
   const all = (data ?? []) as unknown as TrashRow[];
   const rows = all.filter((r) => allowedForms.has(r.form_type_id));
 
+  const cancellations=rows.length?await admin.from('inventory_case_cancellations').select('source_id,status').eq('source_kind','request').in('source_id',rows.map(r=>r.id)):{data:[]};
+  const cancelled=new Map((cancellations.data??[]).map(c=>[c.source_id,c.status]));
+
   // 削除した管理者(deleted_by = auth_user_id)の表示名を解決
   const deleterIds = Array.from(new Set(rows.map((r) => r.deleted_by).filter(Boolean))) as string[];
   const nameByAuthId = new Map<string, string>();
@@ -123,7 +126,7 @@ export default async function TrashPage() {
                       <Link href={`/admin/requests/${r.id}`} className="text-blue-600 hover:underline">
                         詳細
                       </Link>
-                      <RestoreButton requestId={r.id} />
+                      {cancelled.has(r.id)?<span className="text-xs font-semibold text-rose-700">{cancelled.get(r.id)==='succeeded'?'案件キャンセル済み':'取消済み・kintone削除待ち'}</span>:<RestoreButton requestId={r.id} />}
                     </div>
                   </td>
                 </tr>

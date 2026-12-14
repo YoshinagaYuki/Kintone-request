@@ -1,6 +1,7 @@
+import {destinationPrefecture} from './shipping-policy';
 import { addDays, validDate } from './gantt';
 import type { InventoryRecord } from './model';
-export type DeliveryRow={key:string;managementNo:string;store:string;date:string;staff:string[];contents:{name:string;quantity:number}[]};
+export type DeliveryRow={createdAt?:string[];prefectures?:string[];unconfirmed?:boolean;key:string;managementNo:string;store:string;date:string;staff:string[];contents:{name:string;quantity:number}[]};
 export function deliveryWeek(today:string,offset=0){const weekday=new Date(`${today}T00:00:00Z`).getUTCDay();const monday=addDays(today,-((weekday+6)%7)+offset*7);return{monday,friday:addDays(monday,4)};}
 /** Use the same authoritative, edited records as the gantt. Never infer a delivery date. */
 export function deliveryRows(records:InventoryRecord[],items:{id:string;name:string}[]):DeliveryRow[]{
@@ -14,6 +15,7 @@ export function deliveryRows(records:InventoryRecord[],items:{id:string;name:str
   const caseKey=number?`number:${number}`:b.kind==='request'?`request:${b.id}`:`${b.kind}:${b.store.trim()}:${b.staff.trim()}`;
   const key=JSON.stringify([caseKey,b.delivery]);
   let row=rows.get(key);if(!row){row={key,managementNo:number,store:b.store,date:b.delivery,staff:[],contents:[]};rows.set(key,row);}
+  row.createdAt??=[];if(b.holdCreatedAt&&!row.createdAt.includes(b.holdCreatedAt))row.createdAt.push(b.holdCreatedAt);row.prefectures??=[];const pref=destinationPrefecture(b.transport?.address??'');if(pref&&!row.prefectures.includes(pref))row.prefectures.push(pref);if(b.status!=='registered')row.unconfirmed=true;
   if(b.staff&&!row.staff.includes(b.staff))row.staff.push(b.staff);
   const name=items.find(i=>i.id===itemId)?.name??'商品未設定';const content=row.contents.find(c=>c.name===name);if(content)content.quantity++;else row.contents.push({name,quantity:1});
  }

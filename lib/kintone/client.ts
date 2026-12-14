@@ -181,3 +181,9 @@ export async function updateRecordsAtomic(updates:{app:number;id:string;revision
  if(!updates.length||updates.length>20)throw Error('更新対象の件数が不正です');
  return kintoneApi<{results:{revision:string}[]}>('POST','/k/v1/bulkRequest.json',{requests:updates.map(u=>({method:'PUT',api:'/k/v1/record.json',payload:u}))});
 }
+
+/** Delete only verified snapshots, atomically across the application and shipping apps. */
+export async function deleteRecordsAtomic(targets:{app:number;id:string;revision:string}[]){
+ if(!targets.length||targets.length>20)throw Error('削除対象の件数が不正です');
+ return kintoneApi<{results:unknown[]}>('POST','/k/v1/bulkRequest.json',{requests:targets.map(t=>({method:'DELETE',api:'/k/v1/records.json',payload:{app:t.app,ids:[t.id],revisions:[t.revision]}}))});
+}
