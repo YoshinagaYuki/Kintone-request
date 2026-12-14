@@ -14,7 +14,7 @@ export function InventoryHoldList({model,today,onEdit}:{onEdit?:(key:string)=>vo
  const currentDay=japanDay(now);
  const rows=holdCases(model.allRecords,model.items),info=(r:typeof rows[number])=>holdWorkflow(r.records.map(r=>r.booking),now);
  const urgent=rows.filter(r=>info(r).dueToday||info(r).overdue),upcoming=filterHoldCases(rows,'',currentDay,false,now).length;
- const visible=filterHoldCases(rows,query,currentDay,past,now).filter(r=>filter==='all'||filter==='soon'&&(info(r).soon||info(r).overdue)||filter==='today'&&info(r).dueToday||filter==='overdue'&&info(r).overdue||filter==='checking'&&info(r).checking).sort((a,b)=>(info(a).due??Infinity)-(info(b).due??Infinity)||a.store.localeCompare(b.store,'ja'));
+ const visible=filterHoldCases(rows,query,currentDay,past,now).filter(r=>filter==='all'||filter==='soon'&&(info(r).soon||info(r).overdue)||filter==='today'&&info(r).dueToday||filter==='overdue'&&info(r).overdue||filter==='checking'&&info(r).checking).sort((a,b)=>Number(info(b).phase==='hold')-Number(info(a).phase==='hold')||(info(a).due??Infinity)-(info(b).due??Infinity)||a.store.localeCompare(b.store,'ja'));
  const signature=urgent.map(r=>`${r.key}:${info(r).dueDate}`).sort().join('|');
  useEffect(()=>{
   if(!signature||document.querySelector('dialog[open]'))return;
