@@ -1,4 +1,4 @@
-import {SHIPPING_DETAIL_LABELS} from '@/lib/inventory/confirmation-shipping';
+import {SHIPPING_DETAIL_LABELS,omitDisabledConfirmationShipping} from '@/lib/inventory/confirmation-shipping';
 import {manualEditConflicts} from '@/lib/inventory/manual-assignment';
 import {withoutMonthlyMetadata} from '@/lib/inventory/monthly-billing';
 import {after} from 'next/server';
@@ -52,7 +52,7 @@ async function handler(req:NextRequest){const a=await inventoryAccess();if('erro
  Object.assign(input,confirmationApplicant(input));
  if(input.customer_requests!=null&&(typeof input.customer_requests!=='string'||input.customer_requests.length>2000))throw Error('要望・連絡事項は2000文字までです');
  const deliveryRequired=b.deliveryRequired!==false,pickupRequired=b.pickupRequired!==false;
- const shipping=[...SHIPPING_DETAIL_LABELS,...(!deliveryRequired?[L.deliveryDate,L.deliveryPostal,L.deliveryAddress,L.deliveryReceiver,L.deliveryContact]:[]),...(!pickupRequired?[L.pickupDate,L.pickupPostal,L.pickupAddress,L.pickupHandover,L.pickupContact]:[])];
+ const disabledShipping=[...(!deliveryRequired?[L.deliveryDate,L.deliveryPostal,L.deliveryAddress,L.deliveryReceiver,L.deliveryContact]:[]),...(!pickupRequired?[L.pickupDate,L.pickupPostal,L.pickupAddress,L.pickupHandover,L.pickupContact]:[])];const shipping=[...SHIPPING_DETAIL_LABELS,...disabledShipping];
  let rawText=input.raw_text;
  if(tezu){if(!['paid','free'].includes(input.billing_type))throw Error('料金区分を選択してください');const plan=await db.from('rental_plans').select('id,name').eq('id',input.rental_plan_id).eq('is_active',true).maybeSingle();if(!plan.data)throw Error('レンタルプランを選択してください');rawText=`レンタルプラン：${plan.data.name}\n${rawText}`;input.rental_status='new_rental';}
  const parsed=parseFmt(rawText,{...f.parser_config,required_labels:(f.parser_config?.required_labels??[]).filter((v:string)=>!shipping.includes(v as any))});if(!parsed.ok)throw Error(parsed.errors.join(' '));const data:Record<string,unknown>={...withoutMonthlyMetadata(parsed.data),_inventory_optional_shipping_details:true,_inventory_skip_applicant_contact:input.skip_applicant_contact===true};
@@ -61,7 +61,7 @@ async function handler(req:NextRequest){const a=await inventoryAccess();if('erro
  for(const key of[L.agencyName,tezu?L.eventBoothName:L.eventBooth,L.billingMonth,...(deliveryRequired?[L.deliveryDate]:[]),...(pickupRequired?[L.pickupDate]:[])])if(typeof data[key]!=='string'||!String(data[key]).trim())throw Error(`${key}を入力してください`);
  if(!/^(?:[1-9]|1[0-2])月分$/.test(String(data[L.billingMonth])))throw Error('請求対象月を選択してください');
  const names=p.records.map(r=>model.items.find(i=>i.id===r.itemId)!.name);if(tezu){const kitLines:any[]=[];for(const r of p.records){const line=kitLines.find(l=>l.item_id===r.itemId);if(line)line.quantity++;else kitLines.push({item_id:r.itemId,name:model.items.find(i=>i.id===r.itemId)!.name,quantity:1});}Object.assign(data,rentalMetadata(kitLines));}else for(let i=1;i<=5;i++)if(String(data[equipmentLabel(i)]??'')!==(names[i-1]??''))throw Error('商品は仮押さえの編集画面で変更してから本登録してください');
- for(const key of shipping)delete data[key];
+ for(const key of Object.keys(data))if(!(key in omitDisabledConfirmationShipping(data,deliveryRequired,pickupRequired)))delete data[key];
  const patch=bookingPatch({item_id:p.source.itemId,staff:staff.name,store:data[tezu?L.eventBoothName:L.eventBooth],start:tezu?b.start:data[L.usageStart],end:tezu?b.end:data[L.usageEnd],delivery:data[L.deliveryDate]??'',pickup:data[L.pickupDate]??'',deliveryRequired,pickupRequired,from:[String(tezu?b.start:data[L.usageStart]),String(data[L.deliveryDate]??'')].filter(Boolean).sort()[0],to:[String(tezu?b.end:data[L.usageEnd]),String(data[L.pickupDate]??'')].filter(Boolean).sort().at(-1)});
  if(tezu&&((patch.delivery&&patch.delivery>patch.start)||(patch.pickup&&patch.pickup<patch.end)))throw Error('納品日は利用開始日以前、集荷日は利用終了日以降にしてください');
  // Preserve explicitly reserved transit/inspection padding if usage/shipping dates are unchanged.

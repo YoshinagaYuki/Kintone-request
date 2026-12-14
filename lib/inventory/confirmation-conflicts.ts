@@ -18,7 +18,7 @@ export function confirmationConflicts(candidates:InventoryRecord[],existing:Inve
 
 export type ConfirmationNumberChange={key?:string;group?:string;itemId?:string;item:string;from:number|null;to:number;fromDate:string;toDate:string;clearSwitches?:boolean};
 /** Keep every safe choice. A real collision moves only this rental's physical group to a free normal unit. */
-export function slideConfirmationNumbers(model:InventoryModel,candidates:InventoryRecord[],existing:InventoryRecord[],options:{preserveUnassigned?:boolean}={}){
+export function slideConfirmationNumbers(model:InventoryModel,candidates:InventoryRecord[],existing:InventoryRecord[],options:{preserveUnassigned?:boolean;strict?:boolean}={}){
  const output=candidates.map(r=>({...r,booking:{...r.booking}})),changes:ConfirmationNumberChange[]=[];
  const groups=new Map<string,InventoryRecord[]>();for(const r of output){const key=JSON.stringify([r.itemId,r.booking.group]);groups.set(key,[...(groups.get(key)??[]),r]);}
  for(const members of groups.values()){
@@ -27,7 +27,7 @@ export function slideConfirmationNumbers(model:InventoryModel,candidates:Invento
   const safe=new Set(members.map(r=>r.booking.unitNumber)).size===1&&members.every(candidate=>{
    const n=candidate.booking.unitNumber??null;if(n===null)return false;
    try{validateNumber(model,candidate,n);}catch{return false;}
-   const manual=candidate.booking.manualUnitOverride===true;
+   const manual=candidate.booking.manualUnitOverride===true&&options.strict!==true;
    if(confirmationConflicts(manual?[manualRecord(candidate)]:[candidate],manual?reserved.map(manualRecord):reserved,model.items).length)return false;
    return manual||!turnaroundWarnings([candidate],reserved).length;
   });

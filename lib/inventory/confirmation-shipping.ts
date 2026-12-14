@@ -19,3 +19,7 @@ export function applyConfirmationShipping(record:KintoneRecord,parsed:Record<str
  if(parsed._inventory_delivery_required===false){record['手配種別']={value:'手配不要'};record['納品_時間']={value:''};}
  if(parsed._inventory_pickup_required===false){record['集荷_手配種別']={value:'手配不要'};record['集荷_時刻']={value:''};}
 }
+/** Optional address entry is independent of disabling a shipment. Never erase supplied optional details. */
+export function omitDisabledConfirmationShipping<T extends Record<string,unknown>>(data:T,deliveryRequired:boolean,pickupRequired:boolean):T{
+ const result={...data};for(const key of confirmationShippingLabels({...data,_inventory_confirmation_keys:[],_inventory_delivery_required:deliveryRequired,_inventory_pickup_required:pickupRequired}))delete result[key];return result;
+}
