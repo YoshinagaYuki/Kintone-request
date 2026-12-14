@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {cancellationTargets,executeCancellation,type CancellationTarget} from '../lib/inventory/case-cancellation';
+import {cancellationTargets,executeCancellation,cancellationFailure,type CancellationTarget} from '../lib/inventory/case-cancellation';
 const record=(id:string,number='1314',revision='2')=>({$id:{value:id},$revision:{value:revision},管理番号:{value:number},補足欄:{value:'[rental-local:local-id]'}});
 const targets=()=>cancellationTargets('1314',{app:10,id:'14'},[{app:10,record:record('14')},{app:11,record:record('25')}]);
 test('cancellation rejects duplicate management numbers, wrong app record identity and local markers',()=>{
@@ -19,3 +19,5 @@ test('external edits and partial failure never report success',async()=>{
  await assert.rejects(()=>executeCancellation(targets(),{read:async()=>({record:record('14'),revision:'3'}),remove:async()=>{removed=true;}}),/変更/);assert.equal(removed,false);
  await assert.rejects(()=>executeCancellation(targets(),{read:async(app,id)=>({record:record(id),revision:'2'}),remove:async()=>{throw Error('permission denied');}}),/permission denied/);
 });
+
+test('permission failures explain why repeated retries cannot complete deletion',()=>{assert.match(cancellationFailure({status:403}),/権限不足・403/);assert.match(cancellationFailure({status:409}),/変更/);assert.match(cancellationFailure(Error('network')),/通信/);});

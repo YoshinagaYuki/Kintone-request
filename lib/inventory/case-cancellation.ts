@@ -21,3 +21,10 @@ export async function executeCancellation(targets:CancellationTarget[],ports:{re
  if(existing.length)await ports.remove(existing);
  for(const t of targets)if(await ports.read(t.app,t.id))throw Error('kintoneの削除結果を確認できません。再試行してください');
 }
+
+export function cancellationFailure(error:unknown){
+ const status=error&&typeof error==='object'&&'status'in error?error.status:undefined;
+ if(status===403)return 'kintoneが削除を拒否しています（権限不足・403）。連携キーのレコード削除権限を確認してください。権限の変更後に再試行できます。';
+ if(status===409||error instanceof Error&&error.message.includes('内容が変更'))return 'kintoneの登録内容が変更されています。取り違えを防ぐため削除を止めました。管理者が対象を確認する必要があります。';
+ return 'kintoneの削除を完了できませんでした。通信状態と連携設定を確認して再試行してください。';
+}

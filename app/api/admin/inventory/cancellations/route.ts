@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {inventoryAccess} from '@/lib/inventory/access';
 import {createAdminClient} from '@/lib/supabase/admin';
 import {loadInventoryModel} from '@/lib/inventory/model';
-import {cancellationTargets,executeCancellation,type CancellationTarget} from '@/lib/inventory/case-cancellation';
+import {cancellationTargets,executeCancellation,cancellationFailure,type CancellationTarget} from '@/lib/inventory/case-cancellation';
 import {getRecord,findRecords,deleteRecordsAtomic,KintoneApiError} from '@/lib/kintone/client';
 import {withInventorySheetPush} from '@/lib/inventory/sheet-push';
 export const maxDuration=120;
@@ -46,7 +46,7 @@ export const POST=withInventorySheetPush(async(req:NextRequest)=>{
   }
   if(job.status==='succeeded')return json({ok:true});
   try{await executeCancellation(job.targets,{read:async(app,id)=>{try{return await getRecord(app,id);}catch(e){if(e instanceof KintoneApiError&&e.code==='GAIA_RE01')return null;throw e;}},remove:deleteRecordsAtomic});}
-  catch{await db.from('inventory_case_cancellations').update({error:'レンタル管理の取消済み。kintone削除が未完了です。「kintone削除を再試行」を押してください。変更や権限の問題がある場合は管理者に確認してください。'}).eq('source_key',key).eq('status','pending');return json({error:'在庫は解放しましたが、kintoneの削除を完了できませんでした。画面を閉じても取消記録は保持されます。再試行してください。',pending:true},502);}
+  catch(error){const detail=cancellationFailure(error);await db.from('inventory_case_cancellations').update({error:detail}).eq('source_key',key).eq('status','pending');return json({error:`レンタル管理の取消・在庫解放は完了しています。${detail}`,pending:true},502);}
   const done=await db.from('inventory_case_cancellations').update({status:'succeeded',error:null,completed_at:new Date().toISOString()}).eq('source_key',key).select('source_key');if(done.error||!done.data?.length)throw Error('削除結果の記録を確認できません。再試行してください');return json({ok:true});
  }catch(e){return json({error:e instanceof Error?e.message:'キャンセルできませんでした'},409);}
 });
