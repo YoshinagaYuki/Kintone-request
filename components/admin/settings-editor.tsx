@@ -94,14 +94,14 @@ export function SettingsEditor({
         <label className="block text-sm font-medium text-gray-700">最小注文数量</label>
         <input
           type="number"
-          min={1}
+          min={0}
           step={1}
           value={minQty}
           onChange={(e) => setMinQty(e.target.value)}
           className={inputClass}
         />
         <p className="mt-1 text-xs text-gray-500">
-          1商品あたりの最小数量。これ未満の申請はエラーになります(現在の初期値: 100)。
+          てずくーるの1商品あたりの最小数量。0以上で設定できます。0にすると、数量0も入力できます。
         </p>
       </div>
 

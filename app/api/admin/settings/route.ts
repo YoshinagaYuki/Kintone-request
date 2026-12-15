@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentAdmin, isActiveAdmin } from "@/lib/admin-users";
 import {
   SETTING_KEYS,
+  parseMinimumOrderQuantity,
   EMAIL_RE,
   parseEmailList,
   dedupeEmails,
@@ -12,7 +13,7 @@ import {
 /**
  * システム設定の更新(管理者のみ。RLSで保護)。
  * body: { minimum_order_quantity?; manual_drive_url?; always_cc_emails? }
- * ・minimum_order_quantity は正の整数のみ
+ * ・minimum_order_quantity は0以上の整数のみ
  * ・manual_drive_url は http(s) のみ許可(空は許可=未設定)
  * ・always_cc_emails は配列/文字列。各アドレスの形式を検証(空は許可=常時CCなし)
  */
@@ -42,10 +43,10 @@ export async function PATCH(req: NextRequest) {
   const rows: { key: string; value: string }[] = [];
 
   if (body.minimum_order_quantity !== undefined) {
-    const n = Number.parseInt(String(body.minimum_order_quantity).trim(), 10);
-    if (!Number.isInteger(n) || n <= 0) {
+    const n = parseMinimumOrderQuantity(body.minimum_order_quantity);
+    if (n === null) {
       return NextResponse.json(
-        { error: "最小注文数量は1以上の整数で入力してください" },
+        { error: "最小注文数量は0以上の整数で入力してください" },
         { status: 400 }
       );
     }

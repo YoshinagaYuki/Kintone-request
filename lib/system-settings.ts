@@ -17,7 +17,7 @@ export const SETTING_KEYS = {
 
 /** DB未設定時のフォールバック(初期値)。運用値は system_settings 側で変更する */
 export const SETTING_FALLBACKS = {
-  minimum_order_quantity: 100,
+  minimum_order_quantity: 0,
   manual_drive_url: "",
   manual_drive_url_allmight: "",
   always_cc_emails: "",
@@ -58,7 +58,14 @@ export async function getSystemSettings(
   return map;
 }
 
-/** 最小注文数量(整数)。未設定・不正値はフォールバック(初期値100) */
+/** 0 means no positive minimum; reject partial numbers, decimals and negatives. */
+export function parseMinimumOrderQuantity(value:unknown):number|null {
+  const raw=typeof value==='string'?value.trim():typeof value==='number'?String(value):'';
+  if(!/^\d+$/.test(raw))return null;
+  const n=Number(raw);return Number.isSafeInteger(n)&&n>=0?n:null;
+}
+
+/** 最小注文数量(0以上の整数)。未設定・不正値の初期値は0 */
 export async function getMinimumOrderQuantity(
   supabase: SupabaseClient
 ): Promise<number> {
@@ -67,8 +74,7 @@ export async function getMinimumOrderQuantity(
     .select("value")
     .eq("key", SETTING_KEYS.minimumOrderQuantity)
     .maybeSingle();
-  const n = Number.parseInt((data?.value ?? "").toString().trim(), 10);
-  return Number.isInteger(n) && n > 0 ? n : SETTING_FALLBACKS.minimum_order_quantity;
+  return parseMinimumOrderQuantity(data?.value) ?? SETTING_FALLBACKS.minimum_order_quantity;
 }
 
 /**
