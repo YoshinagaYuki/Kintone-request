@@ -2,9 +2,9 @@ import {withInventorySheetPush} from "@/lib/inventory/sheet-push";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentAdmin, isActiveAdmin } from "@/lib/admin-users";
+import { getCurrentAdmin, isActiveAdmin, isMaster } from "@/lib/admin-users";
 
-const MAX_DELETE = 100;
+import {splitRequestKeys} from "@/lib/rental-requests";
 
 /**
  * 申請の一括「論理削除」(ゴミ箱へ移動)。管理者のみ。
@@ -30,21 +30,21 @@ async function DELETEHandler(req: NextRequest) {
     return NextResponse.json({ error: "不正なリクエストです" }, { status: 400 });
   }
 
-  const ids = Array.isArray(body.ids)
-    ? body.ids.filter((v): v is string => typeof v === "string" && v.length > 0)
-    : [];
-
-  if (ids.length === 0) {
-    return NextResponse.json({ error: "削除対象が選択されていません" }, { status: 400 });
-  }
-  if (ids.length > MAX_DELETE) {
-    return NextResponse.json(
-      { error: `一度に削除できるのは${MAX_DELETE}件までです` },
-      { status: 400 }
-    );
-  }
+  const keys=splitRequestKeys(body?.ids);
+  if (!keys) return NextResponse.json({error:"削除対象を1〜100件選んでください。"},{status:400});
+  const {nativeIds:ids,localKeys}=keys;
 
   const admin = createAdminClient();
+  if (localKeys.length) {
+    // The transaction checks both kinds of assignment and all IDs before committing.
+    const {data,error}=await admin.rpc("archive_rental_requests",{
+      p_native:ids,p_local:localKeys,p_actor:me.auth_user_id,p_master:isMaster(me),p_restore:false
+    });
+    if (error||!data?.ok) return NextResponse.json(
+      {error:"担当事業外または処理中・変更済みの申請があります。一覧を更新してください。ゴミ箱への移動は行っていません。"},{status:409}
+    );
+    return NextResponse.json({ok:true,deleted:data.deleted});
+  }
 
   // 担当事業(この管理者が操作できる form_type_id の集合)
   const { data: bizRows } = await admin

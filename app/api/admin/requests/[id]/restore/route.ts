@@ -1,8 +1,9 @@
+import {localRequestKey} from "@/lib/rental-requests";
 import {withInventorySheetPush} from "@/lib/inventory/sheet-push";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentAdmin, isActiveAdmin } from "@/lib/admin-users";
+import { getCurrentAdmin, isActiveAdmin, isMaster } from "@/lib/admin-users";
 
 /**
  * 削除済み申請の復元(ゴミ箱→通常一覧)。管理者のみ。
@@ -25,6 +26,15 @@ async function POSTHandler(
   }
 
   const admin = createAdminClient();
+  if (localRequestKey(id)) {
+    const {data,error}=await admin.rpc("archive_rental_requests",{
+      p_native:[],p_local:[id],p_actor:me.auth_user_id,p_master:isMaster(me),p_restore:true
+    });
+    if (error||!data?.ok) return NextResponse.json(
+      {error:"申請の状態または担当事業が変更されているため復元できませんでした。"},{status:409}
+    );
+    return NextResponse.json({ok:true});
+  }
   const { data: request } = await admin
     .from("requests")
     .select("id, form_type_id, deleted_at")

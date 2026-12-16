@@ -9,13 +9,12 @@ import type { RequestStatus } from "@/types/request";
 
 export type RequestListRow = {
   id: string;
-  staff_review_state?:ReviewState;
+  staff_review_state?:ReviewState | null;
   status: RequestStatus;
   management_no: string | null;
   created_at: string;
   form_type_name: string;
   applicant_name: string | null;
-  applicant_phone: string | null;
   applicant_email: string | null;
   store_name?:string;
   staff_name?:string;
@@ -33,7 +32,7 @@ function formatDateTime(iso: string): string {
 }
 
 const CONFIRM_MESSAGE =
-  "選択した申請をゴミ箱へ移動します。よろしいですか？(ゴミ箱から復元できます)";
+  "選択した申請をゴミ箱に移動しますか？ ゴミ箱から復元できます。案件のキャンセルと配送の取り消しは、予定の編集画面から行ってください。";
 
 /** 申請一覧(チェックボックス選択+一括削除つき)。表示・詳細リンクは従来どおり */
 export function RequestsList({ rows }: { rows: RequestListRow[] }) {
@@ -191,7 +190,7 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
                   <span className="whitespace-nowrap font-mono">{row.management_no ?? "-"}</span>
                 </td>
                 <td className="px-4 py-3">
-                  <RequestProgressBadge status={row.status} review={row.staff_review_state}/>
+                  <RequestProgressBadge status={row.status} review={row.staff_review_state??undefined}/>
                 </td>
                 <td className="px-4 py-3 text-right">
                   <Link
@@ -236,7 +235,7 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
             <Link href={`/admin/requests/${row.id}`} className="min-w-0 flex-1 active:opacity-70">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold">{row.form_type_name}</span>
-                <RequestProgressBadge status={row.status} review={row.staff_review_state}/>
+                <RequestProgressBadge status={row.status} review={row.staff_review_state??undefined}/>
               </div>
               {row.store_name&&<p className="mt-2 text-sm font-semibold text-slate-800">{row.store_name}</p>}
               {row.staff_name&&<p className="mt-1 text-xs text-slate-500">担当：{row.staff_name}</p>}

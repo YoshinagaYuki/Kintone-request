@@ -11,7 +11,7 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export const STATUS_LABELS: Record<RequestStatus, string> = {
   pending: "確認待ち",
   approved: "承認済み(登録処理中)",
-  registered: "kintone登録完了",
+  registered: "本登録済み",
   register_failed: "kintone登録失敗",
   rejected: "差戻し",
 };

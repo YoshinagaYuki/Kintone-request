@@ -1,3 +1,5 @@
+import {LocalRequestDetail} from "@/components/admin/local-request-detail";
+import {localRequestKey} from "@/lib/rental-requests";
 import {readBillingPreference} from '@/lib/billing-preference';
 import{savedRentalItems}from'@/lib/inventory/rental-items';
 import{tezukuruKitNames}from'@/lib/inventory/business';
@@ -38,11 +40,13 @@ export const dynamic = "force-dynamic";
  * ・手配種別・時刻(allmight)はこのページでは扱わない(申請詳細の手配種別編集で管理)。
  */
 export default async function RequestEditPage({
-  params,
+  params,searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams:Promise<{approve?:string}>;
 }) {
   const { id } = await params;
+  if (localRequestKey(id)) return <LocalRequestDetail requestKey={id} mode={(await searchParams).approve==="1"?"approve":"edit"}/>;
   const supabase = await createClient();
   const me = await getCurrentAdmin(supabase);
 

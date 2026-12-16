@@ -171,6 +171,10 @@ export function DspHandover({ editor }: { editor: ReturnType<typeof useDspHandov
     </section>
   );
 }
+export function LocalDspHandover({id}:{id:string}){
+  const editor=useDspHandover(`local:${id}`);
+  return <DspHandover editor={editor}/>;
+}
 export function RegisteredDspHandover({ requestId, message }: { requestId: string; message?: string }) {
   const editor = useDspHandover(
     `request:${requestId}`,

@@ -35,7 +35,7 @@ export default async function Page({
     initial.application
       ? db
           .from("inventory_local_applications")
-          .select("id,payload")
+          .select("id,payload,review_revision")
           .eq("id", initial.application)
           .eq("category", business)
           .eq("status", "pending")
@@ -74,6 +74,7 @@ export default async function Page({
         id: app.data.id,
         revision: 0,
         source_application_id: app.data.id,
+        review_revision: app.data.review_revision,
         booking_status: "registered",
       }
     : null;

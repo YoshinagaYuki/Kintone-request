@@ -96,7 +96,7 @@ export function AllmightApplyForm({
   draftBaseline?: string;
   onDraftDiscard?:()=>void;
   shippingRequirements?:{deliveryRequired:boolean;pickupRequired:boolean};
-  inventory?: {equipments:string[];deliveryRequired:boolean;pickupRequired:boolean;staff:{id:string;name:string}[];onBack:()=>void;onSubmit:(payload:Record<string,unknown>)=>Promise<void>};
+  inventory?: {editRequest?:boolean;backToRequest?:boolean;equipments:string[];deliveryRequired:boolean;pickupRequired:boolean;staff:{id:string;name:string}[];onBack:()=>void;onSubmit:(payload:Record<string,unknown>)=>Promise<void>};
 }) {
   const deliveryRequired=inventory?.deliveryRequired??shippingRequirements?.deliveryRequired??true;
   const pickupRequired=inventory?.pickupRequired??shippingRequirements?.pickupRequired??true;
@@ -135,7 +135,8 @@ export function AllmightApplyForm({
     iv.equipments && iv.equipments.length > 0 ? iv.equipments : [""]
   );
 
-  const effectiveEquipments=inventory?.equipments??equipments;
+  const lockedEquipment=!!inventory&&!inventory.editRequest;
+  const effectiveEquipments=lockedEquipment?inventory.equipments:equipments;
 
   // 配送
   const [manualDeliveryDate, setDeliveryDate] = useState(iv.deliveryDate ?? "");
@@ -219,7 +220,7 @@ export function AllmightApplyForm({
   }
   function handleBack() {
     if (submitting) return;
-    if(inventory){if(!window.confirm("入力内容は保存されません。予定の編集に戻りますか？"))return;inventory.onBack();return;}
+    if(inventory){if(!window.confirm(inventory.backToRequest?"編集内容は保存されません。申請詳細に戻りますか？":"入力内容は保存されません。予定の編集に戻りますか？"))return;inventory.onBack();return;}
     // 編集モードは申請詳細へ戻る(新規は事業選択へ)
     if (mode === "edit") {
       if (!window.confirm("編集内容は保存されません。申請詳細に戻りますか?")) return;
@@ -240,7 +241,7 @@ export function AllmightApplyForm({
 
     if (!agencyName.trim()) errs.push("企業名を入力してください。");
     if (!eventBooth.trim()) errs.push("イベントブースを入力してください。");
-    if (!(!inventory&&billingSplit&&crossesMonth(usageStart,usageEnd))&&!billingMonth.trim()) errs.push("「◯月分として請求」を選択してください。");
+    if (!(!lockedEquipment&&billingSplit&&crossesMonth(usageStart,usageEnd))&&!billingMonth.trim()) errs.push("「◯月分として請求」を選択してください。");
 
     // 配送料(任意)。入力時のみ 0以上の数値を要求(全角/カンマ/円は許容し正規化して判定)。
     const feeRaw = shippingFee.trim();
@@ -304,7 +305,7 @@ export function AllmightApplyForm({
       equipments:effectiveEquipments,
       eventBooth,
       agencyName,
-      billingMonth:!inventory&&billingSplit&&crossesMonth(usageStart,usageEnd)? `${Number(billingParts[0]?.month.slice(5)||1)}月分`:billingMonth,
+      billingMonth:!lockedEquipment&&billingSplit&&crossesMonth(usageStart,usageEnd)? `${Number(billingParts[0]?.month.slice(5)||1)}月分`:billingMonth,
       shippingFee:mode==='edit'?shippingFee:'',
       usageStart,
       usageEnd,
@@ -326,7 +327,7 @@ export function AllmightApplyForm({
     });
 
     let requestedBilling:BillingPart[]=[];
-    try{if(!inventory&&billingSplit&&crossesMonth(usageStart,usageEnd))requestedBilling=validateBillingPreference(billingParts,usageStart,usageEnd);}catch(e){setErrors([e instanceof Error?e.message:'請求の分割を確認してください']);setSubmitting(false);return;}
+    try{if(!lockedEquipment&&billingSplit&&crossesMonth(usageStart,usageEnd))requestedBilling=validateBillingPreference(billingParts,usageStart,usageEnd);}catch(e){setErrors([e instanceof Error?e.message:'請求の分割を確認してください']);setSubmitting(false);return;}
     const payload = {
       ...(mode==='edit'&&!iv.monthlyBilling?{delivery_fee:approvedDeliveryFee,rental_fee:approvedRentalFee}:{}),
       billing_parts:requestedBilling,
@@ -406,7 +407,7 @@ export function AllmightApplyForm({
         onClick={handleBack}
         className="inline-flex items-center gap-1 text-sm font-medium text-blue-600 hover:underline"
       >
-        ← {inventory ? "予定の編集に戻る" : mode === "edit" ? "申請詳細に戻る" : "事業選択に戻る"}
+        ← {inventory?.backToRequest ? "申請詳細に戻る" : inventory ? "予定の編集に戻る" : mode === "edit" ? "申請詳細に戻る" : "事業選択に戻る"}
       </button>
       {mode === "edit" && (
         <p className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
@@ -501,7 +502,7 @@ export function AllmightApplyForm({
         {lockShippingDates&&<p className="mt-3 rounded-xl bg-blue-50 p-3 text-xs leading-6 text-slate-600">{SHIPPING_DATE_REQUEST_NOTE}</p>}
       </section>
 
-      <BillingPreferenceFields allowSplit={!inventory} start={usageStart} end={usageEnd} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
+      <BillingPreferenceFields allowSplit={!lockedEquipment} start={usageStart} end={usageEnd} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
 
       {/* 機器商品(最大5枠・数量なし) */}
       <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
@@ -515,7 +516,7 @@ export function AllmightApplyForm({
             <div key={i} className="flex items-center gap-2">
               <span className="w-6 shrink-0 text-xs text-gray-400">{i + 1}.</span>
               <select
-                disabled={!!inventory}
+                disabled={lockedEquipment}
                 id={fieldId(`equipment-${i}`)} aria-label={`レンタル機材${i + 1}`}
                 value={eq}
                 onChange={(e) => updateEquipment(i, e.target.value)}
@@ -529,7 +530,7 @@ export function AllmightApplyForm({
               <button
                 type="button"
                 onClick={() => removeEquipment(i)}
-                disabled={!!inventory || equipments.length <= 1}
+                disabled={lockedEquipment || equipments.length <= 1}
                 aria-label={`機材${i + 1}を削除`}
                 className="shrink-0 rounded-md border border-gray-300 px-2 py-2 text-xs text-gray-500 hover:bg-gray-50 disabled:opacity-40"
               >
@@ -538,7 +539,7 @@ export function AllmightApplyForm({
             </div>
           ))}
         </div>
-        {!inventory && equipments.length < ALLMIGHT_MAX_EQUIPMENT && (
+        {!lockedEquipment && equipments.length < ALLMIGHT_MAX_EQUIPMENT && (
           <button
             type="button"
             onClick={addEquipment}
@@ -690,7 +691,7 @@ export function AllmightApplyForm({
       >
         {submitting
           ? (mode === "edit" ? "保存中..." : "送信中...")
-          : (inventory ? "本登録してkintone連携・管理番号を発行" : mode === "edit" ? "編集内容を保存" : "申請する")}
+          : (mode === "edit" ? "編集内容を保存" : inventory ? "本登録してkintone連携・管理番号を発行" : "申請する")}
       </button>
     </fieldset></form>
   );

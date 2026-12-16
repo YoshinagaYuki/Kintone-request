@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentAdmin } from "@/lib/admin-users";
+import { getCurrentAdmin,isMaster,isActiveAdmin } from "@/lib/admin-users";
 import { RestoreButton } from "@/components/admin/restore-button";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +13,9 @@ type TrashRow = {
   deleted_at: string | null;
   deleted_by: string | null;
   applicant_name: string | null;
-  form_type_id: string;
-  form_types: { name: string } | null;
+  category:string|null;
+  form_type_id: string | null;
+  form_type_name:string;
 };
 
 function fmt(iso: string | null): string {
@@ -39,29 +40,21 @@ export default async function TrashPage() {
   const me = await getCurrentAdmin(supabase);
   const admin = createAdminClient();
 
-  // 担当事業
-  const allowedForms = new Set<string>();
-  if (me && me.status === "active") {
-    const { data: biz } = await admin
-      .from("admin_user_businesses")
-      .select("form_type_id")
-      .eq("admin_user_id", me.id);
-    (biz ?? []).forEach((r) => allowedForms.add(r.form_type_id as string));
-  }
-
-  const { data } = await admin
-    .from("requests")
-    .select(
-      "id, management_no, created_at, deleted_at, deleted_by, applicant_name, form_type_id, form_types(name)"
-    )
-    .not("deleted_at", "is", null)
-    .order("deleted_at", { ascending: false })
-    .limit(200);
-
-  const all = (data ?? []) as unknown as TrashRow[];
-  const rows = all.filter((r) => allowedForms.has(r.form_type_id));
-
-  const cancellations=rows.length?await admin.from('inventory_case_cancellations').select('source_id,status').eq('source_kind','request').in('source_id',rows.map(r=>r.id)):{data:[]};
+  if (!isActiveAdmin(me)) return <main role="alert">管理者としてログインしてください。</main>;
+  const [native,local,removed] = await Promise.all([
+    admin.from("admin_user_businesses").select("form_type_id").eq("admin_user_id",me.id),
+    admin.from("admin_user_categories").select("category").eq("admin_user_id",me.id),
+    admin.from("rental_request_index")
+      .select("id,management_no,created_at,deleted_at,deleted_by,applicant_name,form_type_id,form_type_name,category")
+      .not("deleted_at","is",null).order("deleted_at",{ascending:false}).limit(200)
+  ]);
+  if (native.error||local.error||removed.error) return <main className="p-8" role="alert">ゴミ箱を読み込めませんでした。</main>;
+  const allowedForms=new Set(native.data.map(r=>r.form_type_id));
+  const allowedCategories=new Set(local.data.map(r=>r.category));
+  const rows=(removed.data as TrashRow[]).filter(r=>r.category?isMaster(me)||allowedCategories.has(r.category):allowedForms.has(r.form_type_id));
+  const ids=rows.filter(r=>r.form_type_id).map(r=>r.id);
+  const cancellations=ids.length?await admin.from('inventory_case_cancellations').select('source_id,status').eq('source_kind','request').in('source_id',ids):{data:[],error:null};
+  if (cancellations.error) return <main className="p-8" role="alert">取り消し状況を読み込めませんでした。</main>;
   const cancelled=new Map((cancellations.data??[]).map(c=>[c.source_id,c.status]));
 
   // 削除した管理者(deleted_by = auth_user_id)の表示名を解決
@@ -115,7 +108,7 @@ export default async function TrashPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="px-4 py-2 font-mono">{r.management_no ?? "(未採番)"}</td>
-                  <td className="px-4 py-2">{r.form_types?.name ?? "-"}</td>
+                  <td className="px-4 py-2">{r.form_type_name ?? "-"}</td>
                   <td className="px-4 py-2">{r.applicant_name ?? "-"}</td>
                   <td className="px-4 py-2">{fmt(r.deleted_at)}</td>
                   <td className="px-4 py-2">

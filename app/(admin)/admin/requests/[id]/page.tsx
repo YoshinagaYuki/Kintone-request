@@ -1,3 +1,5 @@
+import {LocalRequestDetail} from "@/components/admin/local-request-detail";
+import {localRequestKey} from "@/lib/rental-requests";
 import {MonthlyBillingManager} from "@/components/admin/monthly-billing-manager";
 import {InventoryNumberChanges} from '@/components/admin/inventory-number-changes';
 import {StaffReviewPanel} from '@/components/admin/staff-review-panel';
@@ -147,6 +149,7 @@ export default async function RequestDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  if (localRequestKey(id)) return <LocalRequestDetail requestKey={id}/>;
   const supabase = await createClient();
 
   const { data } = await supabase
