@@ -64,14 +64,15 @@ async function POSTHandler(
     /* body なしも許容 */
   }
 
-  const { data: request } = await supabase
+  const { data: request, error: requestError } = await supabase
     .from("requests")
     .select(
-      "id, status, deleted_at, pickup_cancelled, inventory_parent_request_id, applicant_name,applicant_phone,applicant_email,customer_requests,form_type_id, form_type_version, parsed_data, requested_rental_plan_id, approved_rental_plan_id, company_staff_name_input, allmight_delivery_arrangement, allmight_pickup_arrangement, allmight_delivery_time, allmight_pickup_time, allmight_arrangement_updated_at, form_types(field_mapping, parser_config, kintone_app_id)"
+      "id, status, deleted_at, inventory_parent_request_id, applicant_name,applicant_phone,applicant_email,customer_requests,form_type_id, form_type_version, parsed_data, requested_rental_plan_id, approved_rental_plan_id, company_staff_name_input, allmight_delivery_arrangement, allmight_pickup_arrangement, allmight_delivery_time, allmight_pickup_time, allmight_arrangement_updated_at, form_types(field_mapping, parser_config, kintone_app_id)"
     )
     .eq("id", id)
     .maybeSingle();
 
+  if (requestError) return NextResponse.json({error:"申請情報を取得できませんでした。再度お試しください。"},{status:503});
   if (!request) {
     return NextResponse.json({ error: "申請が見つかりません" }, { status: 404 });
   }
@@ -99,19 +100,24 @@ async function POSTHandler(
   // 事業判定は表示名ではなく kintone_app_id(49=てずくーる)で行う。
   // てずくーるのみ料金区分(有償/無償)を必須にする。オールマイトは対象外。
   const isTezukuru = formType?.kintone_app_id === 49;
-  const copy=await supabase.from('inventory_copy_requests').select('id,state').eq('id',id).maybeSingle();
+  // pickup_cancelled is derived from completed extensions, never a requests column.
+  const [copy,extension,correctionHistory]=await Promise.all([
+    supabase.from('inventory_copy_requests').select('id,state').eq('id',id).maybeSingle(),
+    supabase.from('inventory_extensions').select('parent_request_id').eq('parent_request_id',id).eq('state','complete').limit(1).maybeSingle(),
+    supabase.from('request_histories').select('action,detail').eq('request_id',id).order('created_at',{ascending:true}).order('id',{ascending:true}),
+  ]);
+  if(extension.error)return NextResponse.json({error:'延長の状態を確認できません'},{status:503});
   if(copy.error)return NextResponse.json({error:'コピー申請の状態を確認できません'},{status:503});
   let shippingData:Record<string,unknown>|undefined;
   if([10,49].includes(formType?.kintone_app_id??0)){
     try{
       const transport=parseTransport(body.transport)??requestShipping({...request,management_no:null,approved_staff_name:null},formType!.kintone_app_id!)?.transport;
-      const currentShipping:Record<string,unknown>={...approvalShippingDates(request.parsed_data??{},body.shipping_dates,formType!.kintone_app_id!,request.pickup_cancelled,request.inventory_parent_request_id),...(transport?{_inventory_transport:transport}:{})};
+      const currentShipping:Record<string,unknown>={...approvalShippingDates(request.parsed_data??{},body.shipping_dates,formType!.kintone_app_id!,!!extension.data,request.inventory_parent_request_id),...(transport?{_inventory_transport:transport}:{})};
       shippingData=copy.data&&copy.data.state!=='cancelled'?applyCopyShipping(currentShipping,transport,currentShipping._inventory_delivery_required!==false,currentShipping._inventory_pickup_required!==false):currentShipping;
       const plan=requestShipping({...request,management_no:null,parsed_data:shippingData??null,approved_staff_name:null,approved_contents:body.contents??undefined},formType!.kintone_app_id!);
     }catch(e){return NextResponse.json({error:e instanceof Error?e.message:'配送日数を確認してください'},{status:400});}
   }
   try{shippingData=approvalFees(shippingData??request.parsed_data??{},body);if([10,49].includes(formType?.kintone_app_id??0))shippingData=approvedCompanyName(shippingData,body.company_name);}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'費用を確認してください'},{status:400});}
-  const correctionHistory=await supabase.from('request_histories').select('action,detail').eq('request_id',id).order('created_at',{ascending:true}).order('id',{ascending:true});
   if(correctionHistory.error)return NextResponse.json({error:'訂正履歴を確認できませんでした。もう一度お試しください'},{status:503});
   const correctionData={...request.parsed_data,'担当者':request.company_staff_name_input??request.parsed_data?.['担当者']??'','氏名':request.applicant_name??'','電話番号':request.applicant_phone??'','メールアドレス':request.applicant_email??'','お客様からの要望':request.customer_requests??''};
   const correctionRows=approvalCorrections(correctionData,correctionHistory.data??[],{...shippingData,...body.contents,...(body.delivery_fee!==undefined?{'配送費':body.delivery_fee}:{}),...(typeof body.staff_name==='string'&&body.staff_name?{'担当者':body.staff_name}:{})});
