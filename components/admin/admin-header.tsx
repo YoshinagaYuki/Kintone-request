@@ -5,7 +5,7 @@ import {usePathname} from 'next/navigation';
 import {InventoryQuickHold} from './inventory-quick-hold';
 import {adminSection} from '@/lib/admin-navigation';
 const defaultInventory=[{href:'/admin/inventory/allmight',label:'オールマイト'},{href:'/admin/inventory/tezukuru',label:'てずくーる!!'}];
-const logistics=[{href:'/admin/warehouse-closures',label:'倉庫休業日'},{href:'/admin/shipping-days',label:'配送日数'}];
+const logistics=[{href:'/admin/dsp',label:'配送管理・DSP共有'},{href:'/admin/warehouse-closures',label:'倉庫休業日'},{href:'/admin/shipping-days',label:'配送日数'}];
 const daily=[{href:'/admin/requests',label:'申請一覧'},{href:'/admin/company-portals',label:'企業別URL'}];
 const management=[{href:'/admin/plans',label:'商品・プラン'},{href:'/admin/staff',label:'担当者・確認設定'}];
 function active(path:string,href:string){return href==='/admin/plans'?adminSection(path)==='master':href==='/admin/settings'?adminSection(path)==='settings':path===href||path.startsWith(href+'/');}

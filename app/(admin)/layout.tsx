@@ -12,7 +12,7 @@ import {AdminSectionNav} from "@/components/admin/admin-section-nav";
 import { AdminHeader } from "@/components/admin/admin-header";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentAdmin, touchLastLogin } from "@/lib/admin-users";
+import { currentAdminContext, touchLastLogin } from "@/lib/admin-users";
 
 /** 管理画面共通レイアウト(全 /admin/* ページに共通ヘッダーを表示) */
 export default async function AdminLayout({
@@ -26,11 +26,20 @@ export default async function AdminLayout({
   // 最終ログイン時刻の更新(10分間引き)。未ログイン(/admin/login)では admin=null で skip。
   try {
     const supabase = await createClient();
-    const {data:{user}}=await supabase.auth.getUser();
+    const { user, admin } = await currentAdminContext(supabase);
     draftOwner=user?.id??"anonymous";
     preferred=homePage(user?.user_metadata?.home_start_path);
-    const admin = await getCurrentAdmin(supabase);
-    if (admin){const categories=await supabase.from('item_categories').select('code,name').order('sort_order').order('created_at');inventoryCategories=categories.data??[];const [clock,,calendar]=await Promise.all([supabase.from('inventory_change_clock').select('version').eq('id',1).maybeSingle(),touchLastLogin(createAdminClient(),admin),loadWarehouseClosures(supabase)]);if(clock.data)liveVersion=String(clock.data.version);closures=calendar;}
+    if (admin) {
+      const [categories, clock, , calendar] = await Promise.all([
+        supabase.from('item_categories').select('code,name').order('sort_order').order('created_at'),
+        supabase.from('inventory_change_clock').select('version').eq('id',1).maybeSingle(),
+        touchLastLogin(createAdminClient(),admin).catch(() => {}),
+        loadWarehouseClosures(supabase).catch(() => []),
+      ]);
+      inventoryCategories=categories.data??[];
+      if(clock.data)liveVersion=String(clock.data.version);
+      closures=calendar;
+    }
   } catch {
     /* 失敗しても画面表示は止めない */
   }
@@ -42,7 +51,7 @@ export default async function AdminLayout({
       <AdminHeader categories={inventoryCategories}/>
       <AdminSectionNav/>
       {children}
-      <AdminQuickNavigation/>
+      <AdminQuickNavigation categories={inventoryCategories}/>
     </div></WarehouseCalendarProvider></DraftOwnerProvider>
   );
 }

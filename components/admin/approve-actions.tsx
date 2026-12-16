@@ -52,6 +52,7 @@ export function ApproveActions({
   requireBillingType = false,
   billingTypeDefault = "",
   dspHandoverNoteDefault = "",
+  dspHandoverUnavailable = false,
 }: {
   correctionData?:Record<string,unknown>;correctionHistories?:CorrectionHistory[];
   optionalShippingAddress?:boolean;
@@ -96,6 +97,7 @@ export function ApproveActions({
   billingTypeDefault?: "" | "paid" | "free";
   /** DSP様共有事項の初期値(保存済みがあれば再利用表示。通常は空) */
   dspHandoverNoteDefault?: string;
+  dspHandoverUnavailable?: boolean;
 }) {
   const[shippingDates,setShippingDates]=useState({delivery:shipping?.dates.delivery??'',pickup:shipping?.dates.pickup??''});
   const[company,setCompany]=useState(defaultCompanyName??'');
@@ -219,7 +221,7 @@ export function ApproveActions({
         staff_name: staffName,
         staff_mode:externalStaff?"external":"master",
         ...(requireBillingType ? { billing_type: billingType } : {}),
-        dsp_handover_note: dspNote,
+        ...(!dspHandoverUnavailable && { dsp_handover_note: dspNote, dsp_handover_before: dspHandoverNoteDefault }),
       });
       return;
     }
@@ -230,7 +232,7 @@ export function ApproveActions({
       staff_name: staffName,
         staff_mode:externalStaff?"external":"master",
       ...(requireBillingType ? { billing_type: billingType } : {}),
-      dsp_handover_note: dspNote,
+      ...(!dspHandoverUnavailable && { dsp_handover_note: dspNote, dsp_handover_before: dspHandoverNoteDefault }),
     });
   }
 
@@ -402,11 +404,13 @@ export function ApproveActions({
       {status === "pending" && (
         <div className="mb-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
           <label htmlFor="dsp-handover-note" className="text-sm font-semibold text-gray-800">
-            DSP様共有事項(倉庫への引き継ぎ)
+            DSPへの共有事項
             <span className="ml-2 text-xs font-normal text-gray-500">(任意)</span>
           </label>
           <textarea
             id="dsp-handover-note"
+            disabled={dspHandoverUnavailable || submitting}
+            maxLength={2000}
             value={dspNote}
             onChange={(e) => {
               setDspNote(e.target.value);
@@ -414,9 +418,10 @@ export function ApproveActions({
             }}
             onInput={(e) => autoGrow(e.currentTarget)}
             rows={2}
-            placeholder="倉庫への引き継ぎ事項があれば入力してください(任意)"
-            className="mt-1 w-full resize-none overflow-hidden rounded-md border border-gray-300 bg-white p-2.5 text-sm leading-relaxed focus:border-blue-500 focus:outline-none"
+            placeholder="例）到着前に当日の担当者へお電話ください"
+            className="mt-1 w-full resize-y overflow-auto rounded-md border border-gray-300 bg-white p-2.5 text-sm leading-relaxed focus:border-blue-500 focus:outline-none"
           />
+          <p className="mt-2 text-xs leading-5 text-slate-600">{dspHandoverUnavailable?"共有事項の読み込みに失敗しました。承認時は保存済みの内容を保持します。":"本登録後に配送会社の画面に表示されます。社内用の情報は入力しないでください。"}</p>
         </div>
       )}
 

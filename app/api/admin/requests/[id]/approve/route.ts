@@ -57,6 +57,7 @@ async function POSTHandler(
     billing_type?: string | null;
     /** DSP様共有事項(倉庫への引き継ぎ)。任意。改行保持。空欄も可 */
     dsp_handover_note?: string | null;
+    dsp_handover_before?: string;
   } = {};
   try {
     body = await req.json();
@@ -91,6 +92,9 @@ async function POSTHandler(
     );
   }
 
+  if (body.dsp_handover_note != null && (typeof body.dsp_handover_note !== "string" || body.dsp_handover_note.length > 2000 || body.dsp_handover_note.includes("\0"))) {
+    return NextResponse.json({ error: "DSPへの共有事項は2,000文字以内で入力してください。" }, { status: 400 });
+  }
   const formType = request.form_types as unknown as {
     field_mapping?: FieldMapping;
     parser_config?: ParserConfig;
@@ -101,11 +105,16 @@ async function POSTHandler(
   // てずくーるのみ料金区分(有償/無償)を必須にする。オールマイトは対象外。
   const isTezukuru = formType?.kintone_app_id === 49;
   // pickup_cancelled is derived from completed extensions, never a requests column.
-  const [copy,extension,correctionHistory]=await Promise.all([
+  const [copy,extension,correctionHistory,dspBefore]=await Promise.all([
     supabase.from('inventory_copy_requests').select('id,state').eq('id',id).maybeSingle(),
     supabase.from('inventory_extensions').select('parent_request_id').eq('parent_request_id',id).eq('state','complete').limit(1).maybeSingle(),
     supabase.from('request_histories').select('action,detail').eq('request_id',id).order('created_at',{ascending:true}).order('id',{ascending:true}),
+    typeof body.dsp_handover_before === "string" && [10,49].includes(formType?.kintone_app_id??0)
+      ? import("@/lib/supabase/admin").then(({createAdminClient})=>createAdminClient().from("dsp_request_messages").select("message").eq("request_id",id).single())
+      : null,
   ]);
+  if(dspBefore?.error)return NextResponse.json({error:"DSPへの共有事項を確認できませんでした。再度お試しください。"},{status:503});
+  if(dspBefore && dspBefore.data?.message!==body.dsp_handover_before)return NextResponse.json({error:"DSPへの共有事項が更新されました。画面を開き直してご確認ください。"},{status:409});
   if(extension.error)return NextResponse.json({error:'延長の状態を確認できません'},{status:503});
   if(copy.error)return NextResponse.json({error:'コピー申請の状態を確認できません'},{status:503});
   let shippingData:Record<string,unknown>|undefined;
@@ -255,16 +264,11 @@ async function POSTHandler(
     if(staffSaved.error)return NextResponse.json({error:"担当者の確定内容を保存できませんでした"},{status:400});
   }
 
-  // DSP様共有事項(倉庫への引き継ぎ)。任意。両事業共通。
-  // ・kintone 登録「前」にこの列へ保存するため、登録が失敗しても失われず再実行で再利用される。
-  // ・改行はそのまま保持(前後の空白のみ除去)。空欄は null 保存(register 側で「補足欄」を送らない=既存値を上書きしない)。
-  {
-    const note =
-      typeof body.dsp_handover_note === "string" ? body.dsp_handover_note.trim() : "";
-    await supabase
-      .from("requests")
-      .update({ dsp_handover_note: note ? note : null })
-      .eq("id", id);
+  // Omission preserves the draft. An explicit empty string clears an inherited handover.
+  if(typeof body.dsp_handover_note === "string"){
+    const result=await supabase.from("requests").update({dsp_handover_note:body.dsp_handover_note.trim()})
+      .eq("id",id).eq("status","pending").select("id").maybeSingle();
+    if(result.error||!result.data)return NextResponse.json({error:"DSPへの共有事項を保存できませんでした。承認は実行されていません。"},{status:409});
   }
 
   // Persist invoice boundaries before any kintone record can be issued.

@@ -17,7 +17,8 @@ import { InventoryMatch } from "@/components/admin/inventory-match";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentAdmin } from "@/lib/admin-users";
+import {RegisteredDspHandover} from "@/components/admin/dsp-handover";
+import { getCurrentAdmin, isMaster, isActiveAdmin } from "@/lib/admin-users";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { ApproveActions } from "@/components/admin/approve-actions";
 import { ArrangementEditor } from "@/components/admin/arrangement-editor";
@@ -157,26 +158,24 @@ export default async function RequestDetailPage({
     .maybeSingle();
 
   if (!data) notFound();
-  const reviewRow=await createAdminClient().from('request_staff_reviews').select('reason,reviewer_mail_error,requester_mail_error').eq('request_id',id).maybeSingle();
   const request = data as unknown as Detail;
-  const extensionCheck = await supabase.from("inventory_extensions").select("id").or(`parent_request_id.eq.${id},child_request_id.eq.${id}`).limit(1);
+  const service = createAdminClient();
+  const isShippingBusiness = [10,49].includes(request.form_types?.kintone_app_id ?? 0);
+  const [reviewRow,extensionCheck,me,dspRow,historyResult] = await Promise.all([
+    service.from('request_staff_reviews').select('reason,reviewer_mail_error,requester_mail_error').eq('request_id',id).maybeSingle(),
+    supabase.from("inventory_extensions").select("id").or(`parent_request_id.eq.${id},child_request_id.eq.${id}`).limit(1),
+    getCurrentAdmin(supabase),
+    isShippingBusiness && !request.deleted_at ? service.from("dsp_request_messages").select("message").eq("request_id",id).maybeSingle() : null,
+    supabase.from("request_histories").select("id, action, actor, detail, created_at").eq("request_id",id)
+      .order("created_at",{ascending:true}).order("id",{ascending:true}),
+  ]);
   const hasExtension = Boolean(extensionCheck.error || extensionCheck.data?.length || request.inventory_parent_request_id);
-
-  // 手配種別(オールマイト=App10のみ)。編集は「オールマイト担当の管理者」に限定。
   const isAllmight = request.form_types?.kintone_app_id === 10;
-  let canEditArrangement = false;
-  if (isAllmight) {
-    const me = await getCurrentAdmin(supabase);
-    if (me && me.status === "active") {
-      const { data: bizRow } = await createAdminClient()
-        .from("admin_user_businesses")
-        .select("form_type_id")
-        .eq("admin_user_id", me.id)
-        .eq("form_type_id", request.form_type_id)
-        .maybeSingle();
-      canEditArrangement = !!bizRow;
-    }
-  }
+  const membership = isActiveAdmin(me) ? await service.from("admin_user_businesses").select("form_type_id")
+    .eq("admin_user_id",me.id).eq("form_type_id",request.form_type_id).maybeSingle() : null;
+  const canManage = !!membership?.data;
+  const canEditArrangement = isAllmight && canManage;
+  const canShare = isShippingBusiness && isActiveAdmin(me) && (canManage || isMaster(me));
 
   // 削除状態と、この申請を操作(復元)できる管理者か(担当事業の利用中管理者)
   const isDeleted = !!request.deleted_at;
@@ -185,25 +184,7 @@ export default async function RequestDetailPage({
   const processingStale =
     isProcessing &&
     Date.now() - new Date(request.processing_at as string).getTime() > 15 * 60 * 1000;
-  let canManage = false;
-  {
-    const me = await getCurrentAdmin(supabase);
-    if (me && me.status === "active") {
-      const { data: bizRow } = await createAdminClient()
-        .from("admin_user_businesses")
-        .select("form_type_id")
-        .eq("admin_user_id", me.id)
-        .eq("form_type_id", request.form_type_id)
-        .maybeSingle();
-      canManage = !!bizRow;
-    }
-  }
-
-  const { data: historiesData } = await supabase
-    .from("request_histories")
-    .select("id, action, actor, detail, created_at")
-    .eq("request_id", id)
-    .order("created_at", { ascending: true }).order("id",{ascending:true});
+  const historiesData = historyResult.data;
 
   const histories = (historiesData ?? []) as History[];
   let rentalRows:{item_id:string;name:string;quantity:number;inactive?:boolean}[]=[];let rentalReadError=false;if(request.form_types?.kintone_app_id===49){try{const inventory=await loadInventoryModel(supabase,'','tezukuru');for(const r of inventory.allRecords.filter(r=>r.booking.kind==='request'&&r.booking.id===id)){const item=inventory.items.find(i=>i.id===r.itemId),line=rentalRows.find(l=>l.item_id===r.itemId);if(line)line.quantity++;else rentalRows.push({item_id:r.itemId,name:item?.name??'レンタル品',quantity:1,inactive:item?.is_active===false});}}catch{rentalReadError=true;}}
@@ -717,10 +698,12 @@ export default async function RequestDetailPage({
         </table>
       </SectionCard>
 
+      {canShare && !isDeleted && !isProcessing && request.status==="registered" &&
+        <RegisteredDspHandover key={id} requestId={id} message={dspRow?.data?.message} />}
       {isAllmight && <InventoryExtensionPanel request={request} canManage={canManage} />}
       {/* 手配種別(オールマイト=App10のみ。配送/集荷を独立編集。てずくーるでは非表示) */}
       {isAllmight && <InventoryImportLinks requestId={request.id}/>}
-      {[10,49].includes(request.form_types?.kintone_app_id??0) && !request.processing_at && <InventoryMatch request={request} canEdit={canEditArrangement&&!isDeleted&&((request.status==='pending'&&!hasExtension)||(request.status==='registered'&&!!request.kintone_record_id))} business={isAllmight?"allmight":"tezukuru"} />}
+      {[10,49].includes(request.form_types?.kintone_app_id??0) && !request.processing_at && <InventoryMatch request={request} canEdit={canManage&&!isDeleted&&((request.status==='pending'&&!hasExtension)||(request.status==='registered'&&!!request.kintone_record_id))} business={isAllmight?"allmight":"tezukuru"} />}
       {isAllmight && (
         <SectionCard title="手配種別(配送 / 集荷)">
           <ArrangementEditor
@@ -852,6 +835,8 @@ export default async function RequestDetailPage({
         </div>
       ) : (
         <ApproveActions correctionData={{...request.parsed_data,'担当者':request.company_staff_name_input??request.parsed_data?.['担当者']??'','氏名':request.applicant_name??'','電話番号':request.applicant_phone??'','メールアドレス':request.applicant_email??'','お客様からの要望':request.customer_requests??''}} correctionHistories={histories} defaultCompanyName={[10,49].includes(request.form_types?.kintone_app_id??0)?String(request.parsed_data?.['企業名']||request.parsed_data?.['取次店名']||''):undefined} defaultDeliveryFee={String(request.parsed_data?._approved_delivery_fee??request.parsed_data?.['配送料']??request.parsed_data?.['内）配送料']??'')} defaultRentalFee={String(request.parsed_data?._internal_rental_fee??'')} optionalShippingAddress={!!copyPreview.data}
+          dspHandoverNoteDefault={dspRow?.data?.message ?? ""}
+          dspHandoverUnavailable={isShippingBusiness && !dspRow?.data}
           shipping={approvalShipping}
           requestId={request.id}
           status={request.status}

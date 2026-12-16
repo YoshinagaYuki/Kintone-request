@@ -8,3 +8,13 @@ export async function loadLocalBookings(db:SupabaseClient,category:string,includ
 }
 export type LocalJob={booking_id:string;management_no:string|null;status:string;error:string|null};
 export async function loadLocalJobs(db:SupabaseClient,ids:string[]){const rows:LocalJob[]=[];for(let i=0;i<ids.length;i+=200){const r=await db.from('inventory_local_shipping_jobs').select('booking_id,management_no,status,error').in('booking_id',ids.slice(i,i+200));if(r.error)throw Error('配送連携の状況を取得できませんでした');rows.push(...r.data??[]);}return rows;}
+
+export async function loadLocalMemos(db:SupabaseClient,ids:string[]){
+ const memos:Record<string,string>={};
+ for(let i=0;i<ids.length;i+=120){
+  const result=await db.from("inventory_booking_edits").select("booking_key,patch").in("booking_key",ids.slice(i,i+120).map(id=>"local:"+id));
+  if(result.error)throw Error("社内メモを取得できませんでした");
+  for(const row of result.data)if(typeof row.patch?.memo==="string")memos[row.booking_key]=row.patch.memo;
+ }
+ return memos;
+}

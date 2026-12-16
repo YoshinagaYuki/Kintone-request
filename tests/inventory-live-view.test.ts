@@ -45,3 +45,14 @@ test('a failed connection does not reload the page and can recover on the next c
  const watcher=createRevisionWatcher({state:()=>({visible:true,online:true,locked:false,rendered:'1'}),version:async()=>{if(!attempts++)throw Error('offline');return '2';},accept:()=>{},refresh:()=>{refreshes++;}});
  await watcher.check();assert.equal(refreshes,0);await watcher.check();assert.equal(refreshes,1);
 });
+
+import {inventoryDestinationHref} from '../lib/inventory/view-navigation';
+import {quickNavigationIndex,quickPages} from '../lib/admin-quick-navigation';
+test('explicitly switching brand restores the destination product and search includes the third brand',()=>{
+ const code='custom_'+'a'.repeat(32),dest='/admin/inventory/'+code;
+ const pages=quickNavigationIndex([{code:'allmight',name:'オールマイト'},{code,name:"ЯyoGame'S"},{code:'../test',name:'other'}]);
+ assert.deepEqual(quickPages('在庫',pages).map(p=>p.href),['/admin/inventory/allmight','/admin/inventory/tezukuru',dest]);
+ assert.equal(quickPages('ryogames',pages)[0].href,dest);
+ assert.equal(inventoryDestinationHref('/admin/inventory/allmight?product=one',dest+'?product=two',dest),dest+'?product=two');
+ assert.equal(inventoryDestinationHref('/admin/inventory/allmight?product=one',null,dest),dest);
+});

@@ -1,9 +1,8 @@
 import 'server-only';
+import {deliveryTrackingForRental} from '@/lib/dsp/tracking-server';
 import {createAdminClient} from '../supabase/admin';
 import {loadInventoryModel} from './model';
 import {deliveryRows,type DeliveryRow} from './deliveries';
-import {loadWarehouseDeliveryTracking} from './delivery-tracking';
-import {findRecords} from '../kintone/client';
 import {checkSeino} from './carriers/seino';
 import {runDeliveryAutoChecks,trackingFingerprint} from './delivery-auto';
 import type {InventoryBusiness} from './business';
@@ -11,7 +10,7 @@ export const COMPLETION_FIELDS='delivery_key,completed,completed_at,completion_s
 export function completionView(row:Record<string,unknown>){return {key:row.delivery_key,completed:row.completed,completedAt:row.completed_at,source:row.completion_source,autoDisabled:row.auto_disabled,checkedAt:row.auto_checked_at,autoStatus:row.auto_status,updatedAt:row.updated_at};}
 export async function autoCheckDeliveries(business:InventoryBusiness,from:string,to:string){
  const db=createAdminClient(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
- async function snapshot(){const model=await loadInventoryModel(db,'',business),rows=deliveryRows(model.records,model.items).filter(r=>r.date>=from&&r.date<=to);return{rows,tracking:await loadWarehouseDeliveryTracking(rows.map(r=>r.managementNo),business==='allmight'?10:49,Number(process.env.KINTONE_APP_ID_SHIPPING??'11'),findRecords)};}
+ async function snapshot(){const model=await loadInventoryModel(db,'',business),rows=deliveryRows(model.records,model.items).filter(r=>r.date>=from&&r.date<=to);return{rows,tracking:await deliveryTrackingForRental(rows.map(r=>r.managementNo),business)};}
  return autoCheckDeliverySnapshot(business,from,to,snapshot);
 }
 export async function autoCheckDeliverySnapshot(business:string,from:string,to:string,snapshot:()=>Promise<{rows:DeliveryRow[];tracking:Record<string,import('./delivery-tracking').DeliveryTracking>}>){

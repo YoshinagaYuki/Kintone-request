@@ -76,16 +76,18 @@ export function isProtectedMaster(admin: Pick<AdminUser, "role" | "email">): boo
 export async function getCurrentAdmin(
   supabase: SupabaseClient
 ): Promise<AdminUser | null> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  return (await currentAdminContext(supabase)).admin;
+}
+
+export async function currentAdminContext(supabase: SupabaseClient) {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { user: null, admin: null };
   const { data } = await supabase
     .from("admin_users")
     .select("*")
     .eq("auth_user_id", user.id)
     .maybeSingle();
-  return (data as AdminUser | null) ?? null;
+  return { user, admin: (data as AdminUser | null) ?? null };
 }
 
 /** 有効(active)な管理者のみ許可。停止中・招待中・未登録は null(=拒否) */

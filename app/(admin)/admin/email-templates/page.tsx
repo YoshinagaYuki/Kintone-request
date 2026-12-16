@@ -41,6 +41,7 @@ export default async function EmailTemplatesPage() {
       <p className="mt-1 text-sm text-gray-600">
         申請完了メール・本登録完了メールの件名と本文を編集できます。保存した内容は、選択した事業のメールに反映されます。
       </p>
+      <Link className="my-4 inline-flex rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-800" href="/admin/dsp#templates">配送・集荷の伝票番号メールを設定する →</Link>
       <EmailTemplateEditor templates={templates} driveLinks={driveLinks} />
     </main>
   );
