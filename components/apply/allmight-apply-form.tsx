@@ -6,7 +6,8 @@ import {StaffNameField} from "../admin/staff-name-field";
 import {BillingPreferenceFields} from './billing-preference-fields';
 import {crossesMonth,validateBillingPreference,type BillingPart} from '@/lib/billing-preference';
 import {useFormDraft,DraftNotice} from "@/components/drafts/form-draft";
-import {automaticShippingDay,SHIPPING_DATE_REQUEST_NOTE} from '@/lib/application-shipping';
+import {automaticShippingDay} from "@/lib/application-shipping";
+import {RentalShippingFields,UsagePeriodFields,useRentalDateChanges} from "./rental-fields";
 import {EmailRecipientFields} from "./email-recipient-fields";
 
 import { FormErrorSummary } from "./form-error-summary";
@@ -152,21 +153,8 @@ export function AllmightApplyForm({
   const [pickupReceiver, setPickupReceiver] = useState(iv.pickupReceiver ?? "");
   const [pickupContact, setPickupContact] = useState(iv.pickupContact ?? "");
 
-  const manuallyChangedShipping = useRef({delivery:false,pickup:false});
-  function changeUsageDate(kind:'start'|'end',value:string) {
-    const before=kind==='start'?usageStart:usageEnd;
-    const oldShipping=kind==='start'?manualDeliveryDate:manualPickupDate;
-    const offset=kind==='start'?-1:1;
-    const manuallyChanged=manuallyChangedShipping.current[kind==='start'?'delivery':'pickup'];
-    if(!manuallyChanged&&(!oldShipping||oldShipping===automaticShippingDay(before,offset))) {
-      (kind==='start'?setDeliveryDate:setPickupDate)(automaticShippingDay(value,offset));
-    }
-    (kind==='start'?setUsageStart:setUsageEnd)(value);
-  }
-  function changeShippingDate(kind:'delivery'|'pickup',value:string) {
-    manuallyChangedShipping.current[kind]=true;
-    (kind==='delivery'?setDeliveryDate:setPickupDate)(value);
-  }
+  const {changeUsageDate,changeShippingDate}=useRentalDateChanges(
+    [usageStart,setUsageStart],[usageEnd,setUsageEnd],[manualDeliveryDate,setDeliveryDate],[manualPickupDate,setPickupDate]);
   const lockShippingDates=!inventory&&mode!=='edit';
   const deliveryDate=lockShippingDates?automaticShippingDay(usageStart,-1):manualDeliveryDate;
   const pickupDate=lockShippingDates?automaticShippingDay(usageEnd,1):manualPickupDate;
@@ -392,8 +380,6 @@ export function AllmightApplyForm({
 
   const inputClass =
     "mt-1 w-full rounded-md border border-gray-300 bg-white p-2.5 text-sm focus:border-blue-500 focus:outline-none";
-  const roInputClass =
-    "mt-1 w-full rounded-md border border-gray-200 bg-gray-100 p-2.5 text-sm text-gray-600";
   const labelClass = "block text-sm font-medium text-gray-700";
   const req = <span className="text-red-600">*</span>;
   const filledCount = validEquipments(effectiveEquipments).length;
@@ -480,34 +466,20 @@ export function AllmightApplyForm({
             <input type="text" id={fieldId("agencyName")} value={agencyName} onChange={(e) => setAgencyName(e.target.value)} maxLength={200} placeholder="株式会社〇〇" className={inputClass} />
           </div>
           <div>
-            <label htmlFor={fieldId("eventBooth")} className={labelClass}>イベントブース {req}</label>
+            <label htmlFor={fieldId("eventBooth")} className={labelClass}>店舗・イベント会場名 {req}</label>
             <input type="text" id={fieldId("eventBooth")} value={eventBooth} onChange={(e) => setEventBooth(e.target.value)} maxLength={200} placeholder="〇〇フェス 特設ブース" className={inputClass} />
           </div>
         </div>
       </section>
 
-      {/* 利用期間 */}
-      <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-800">利用期間</h2>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor={fieldId("usageStart")} className={labelClass}>利用開始日 {req}</label>
-            <input type="date" id={fieldId("usageStart")} min="2000-01-02" max="2100-12-30" value={usageStart} onInput={(e) => changeUsageDate("start",e.currentTarget.value)} onChange={(e) => changeUsageDate("start",e.target.value)} className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("usageEnd")} className={labelClass}>利用最終日 {req}</label>
-            <input type="date" id={fieldId("usageEnd")} min={usageStart||"2000-01-02"} max="2100-12-30" value={usageEnd} onInput={(e) => changeUsageDate("end",e.currentTarget.value)} onChange={(e) => changeUsageDate("end",e.target.value)} className={inputClass} />
-          </div>
-        </div>
-        {lockShippingDates&&<p className="mt-3 rounded-xl bg-blue-50 p-3 text-xs leading-6 text-slate-600">{SHIPPING_DATE_REQUEST_NOTE}</p>}
-      </section>
+      <UsagePeriodFields fieldId={fieldId} start={usageStart} end={usageEnd} onDate={changeUsageDate} automatic={lockShippingDates}/>
 
       <BillingPreferenceFields allowSplit={!lockedEquipment} start={usageStart} end={usageEnd} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
 
       {/* 機器商品(最大5枠・数量なし) */}
       <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-gray-800">レンタル機材 {req}</h2>
+          <h2 className="text-sm font-semibold text-gray-800">貸出内容 {req}</h2>
           <span className="text-xs text-gray-500">{filledCount} / {ALLMIGHT_MAX_EQUIPMENT} 件</span>
         </div>
         <p className="mt-1 text-xs text-gray-500">機材を選択してください(最大{ALLMIGHT_MAX_EQUIPMENT}台・同じ商品を複数選択できます)。</p>
@@ -545,114 +517,18 @@ export function AllmightApplyForm({
             onClick={addEquipment}
             className="mt-3 rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
           >
-            ＋ 機材を追加
+            ＋ 商品を追加
           </button>
         )}
       </section>
 
-      {/* 配送 */}
-      <fieldset className="min-w-0" disabled={!deliveryRequired}><section id="delivery-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-800">配送{!deliveryRequired?"（不要）":""}</h2>{optionalShippingDetails&&<p className="mt-2 text-xs text-slate-500">住所・郵便番号・氏名・連絡先は後から入力できます（空欄可）。</p>}
-        <div className="mt-3 space-y-3">
-          <div>
-            <label htmlFor={fieldId("deliveryDate")} className={labelClass}>配送日付 {req}</label>
-            <input type="date" id={fieldId("deliveryDate")} readOnly={lockShippingDates} aria-readonly={lockShippingDates} value={deliveryDate} onInput={(e) => changeShippingDate("delivery",e.currentTarget.value)} onChange={(e) => changeShippingDate("delivery",e.target.value)} className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("deliveryPostal")} className={labelClass}>郵便番号 {!optionalShippingDetails&&req}</label>
-            <input type="text" id={fieldId("deliveryPostal")} value={deliveryPostal} onChange={(e) => setDeliveryPostal(e.target.value)} maxLength={10} inputMode="numeric" placeholder="123-4567" className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("deliveryAddress")} className={labelClass}>配送先住所 {!optionalShippingDetails&&req}</label>
-            <input type="text" id={fieldId("deliveryAddress")} value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} maxLength={300} placeholder="東京都〇〇区〇〇 1-2-3" className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("deliveryReceiver")} className={labelClass}>受領者氏名 {!optionalShippingDetails&&req}</label>
-            <input type="text" id={fieldId("deliveryReceiver")} value={deliveryReceiver} onChange={(e) => setDeliveryReceiver(e.target.value)} maxLength={100} placeholder="当日の受け取り担当者" className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("deliveryContact")} className={labelClass}>連絡先 {!optionalShippingDetails&&req}</label>
-            <input type="tel" id={fieldId("deliveryContact")} value={deliveryContact} onChange={(e) => setDeliveryContact(e.target.value)} maxLength={30} inputMode="tel" placeholder="090-1234-5678" className={inputClass} />
-          </div>
-        </div>
-      </section>
-
-      </fieldset>
-      {/* 集荷 */}
-      <fieldset className="min-w-0" disabled={!pickupRequired}><section id="pickup-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-800">集荷{!pickupRequired?"（不要）":""}</h2>{optionalShippingDetails&&<p className="mt-2 text-xs text-slate-500">住所・郵便番号・氏名・連絡先は後から入力できます（空欄可）。</p>}
-
-        {deliveryRequired&&<label className="mt-3 flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-blue-50 p-2.5 text-sm font-medium text-blue-800">
-          <input
-            type="checkbox"
-            checked={sameAsDelivery}
-            onChange={(e) => setSameAsDelivery(e.target.checked)}
-            className="h-4 w-4 accent-blue-600"
-          />
-          配送情報と同じ(郵便番号・住所・受領者氏名・連絡先を配送からコピー)
-        </label>}
-
-        <div className="mt-3 space-y-3">
-          <div>
-            <label htmlFor={fieldId("pickupDate")} className={labelClass}>集荷日付 {req}</label>
-            {/* 集荷日付は「配送情報と同じ」の対象外(独立入力) */}
-            <input type="date" id={fieldId("pickupDate")} readOnly={lockShippingDates} aria-readonly={lockShippingDates} value={pickupDate} onInput={(e) => changeShippingDate("pickup",e.currentTarget.value)} onChange={(e) => changeShippingDate("pickup",e.target.value)} className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("effPickupPostal")} className={labelClass}>郵便番号 {!optionalShippingDetails&&req}</label>
-            <input type="text" id={fieldId("effPickupPostal")} value={effPickupPostal} onChange={(e) => setPickupPostal(e.target.value)} readOnly={sameAsDelivery} maxLength={10} inputMode="numeric" placeholder="123-4567" className={sameAsDelivery ? roInputClass : inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("effPickupAddress")} className={labelClass}>集荷先住所 {!optionalShippingDetails&&req}</label>
-            <input type="text" id={fieldId("effPickupAddress")} value={effPickupAddress} onChange={(e) => setPickupAddress(e.target.value)} readOnly={sameAsDelivery} maxLength={300} placeholder="東京都〇〇区〇〇 1-2-3" className={sameAsDelivery ? roInputClass : inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("effPickupReceiver")} className={labelClass}>受領者氏名 {!optionalShippingDetails&&req}</label>
-            <input type="text" id={fieldId("effPickupReceiver")} value={effPickupReceiver} onChange={(e) => setPickupReceiver(e.target.value)} readOnly={sameAsDelivery} maxLength={100} placeholder="当日の受け取り担当者" className={sameAsDelivery ? roInputClass : inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("effPickupContact")} className={labelClass}>連絡先 {!optionalShippingDetails&&req}</label>
-            <input type="tel" id={fieldId("effPickupContact")} value={effPickupContact} onChange={(e) => setPickupContact(e.target.value)} readOnly={sameAsDelivery} maxLength={30} inputMode="tel" placeholder="090-1234-5678" className={sameAsDelivery ? roInputClass : inputClass} />
-          </div>
-        </div>
-      </section>
-
-      </fieldset>
-      {/* 伝票番号連絡先(任意) */}
-      <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-800">
-          伝票番号連絡先 <span className="text-xs font-normal text-gray-500">(任意)</span>
-        </h2>
-            <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900">配送伝票（伝票番号）の通知先をご入力ください。to・ccは、それぞれメールアドレス1件のみ登録できます。複数のメールアドレスは入力できません。</p>
-        <div className="mt-3 space-y-3">
-          <div>
-            <label htmlFor={fieldId("slipTo")} className={labelClass}>to</label>
-            <input type="text" id={fieldId("slipTo")} value={slipTo} onChange={(e) => setSlipTo(e.target.value)} maxLength={254} placeholder="伝票番号の通知先(to)" className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("slipCc")} className={labelClass}>cc</label>
-            <input type="text" id={fieldId("slipCc")} value={slipCc} onChange={(e) => setSlipCc(e.target.value)} maxLength={254} placeholder="伝票番号の通知先(cc)" className={inputClass} />
-          </div>
-        </div>
-      </section>
-
-      {/* 緊急時責任者(任意) */}
-      <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-800">
-          緊急時責任者 <span className="text-xs font-normal text-gray-500">(任意)</span>
-        </h2>
-        <button type="button" disabled={!deliveryReceiver.trim()&&!deliveryContact.trim()} onClick={()=>{setEmergencyName(deliveryReceiver);setEmergencyPhone(deliveryContact);}} className="mt-2 min-h-11 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-blue-700 disabled:opacity-40">同上（配送先の受領者・連絡先）</button>
-        <div className="mt-3 space-y-3">
-          <div>
-            <label htmlFor={fieldId("emergencyName")} className={labelClass}>氏名</label>
-            <input type="text" id={fieldId("emergencyName")} value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} maxLength={100} className={inputClass} />
-          </div>
-          <div>
-            <label htmlFor={fieldId("emergencyPhone")} className={labelClass}>電話番号</label>
-            <input type="tel" id={fieldId("emergencyPhone")} value={emergencyPhone} onChange={(e) => setEmergencyPhone(e.target.value)} maxLength={30} inputMode="tel" className={inputClass} />
-          </div>
-        </div>
-      </section>
+      <RentalShippingFields fieldId={fieldId} locked={lockShippingDates} optional={optionalShippingDetails}
+        same={sameAsDelivery} onSame={setSameAsDelivery} pickupNameId="effPickupReceiver"
+        delivery={{required:deliveryRequired,date:[deliveryDate,v=>changeShippingDate("delivery",v)],postal:[deliveryPostal,setDeliveryPostal],
+          address:[deliveryAddress,setDeliveryAddress],name:[deliveryReceiver,setDeliveryReceiver],contact:[deliveryContact,setDeliveryContact]}}
+        pickup={{required:pickupRequired,date:[pickupDate,v=>changeShippingDate("pickup",v)],postal:[effPickupPostal,setPickupPostal],
+          address:[effPickupAddress,setPickupAddress],name:[effPickupReceiver,setPickupReceiver],contact:[effPickupContact,setPickupContact]}}
+        to={[slipTo,setSlipTo]} cc={[slipCc,setSlipCc]} emergencyName={[emergencyName,setEmergencyName]} emergencyPhone={[emergencyPhone,setEmergencyPhone]} />
 
       {/* お客様からの要望(任意) */}
       <div>

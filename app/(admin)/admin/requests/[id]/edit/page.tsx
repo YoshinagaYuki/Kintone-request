@@ -122,7 +122,8 @@ export default async function RequestEditPage({
 
   // ========== オールマイト(App10) ==========
   if (ft.kintone_app_id === 10) {
-    const { data: itemData } = await admin
+
+    const {data:itemData}=await admin
       .from("item_name_master")
       .select("name, sort_order, is_active, category").is("inventory_role",null)
       .eq("category", "allmight")
@@ -202,27 +203,29 @@ export default async function RequestEditPage({
     },
   ];
 
-  const { data: planData } = await admin
+  const [{data:planData},{data:itemData},minimumOrderQuantity,kits]=await Promise.all([
+    admin
     .from("rental_plans")
     .select("id, name, description, sort_order, is_active")
     .eq("is_active", true)
-    .order("sort_order", { ascending: true });
-  const rentalPlans = (planData ?? []) as RentalPlan[];
-
-  const { data: itemData } = await admin
+    .order("sort_order", { ascending: true }),
+    admin
     .from("item_name_master")
     .select("id, name, sort_order, is_active, category, excluded_slots").is("inventory_role",null)
     .eq("category", "tezukuru")
     .eq("is_active", true)
     .order("sort_order", { ascending: true })
-    .order("name", { ascending: true });
+    .order("name", { ascending: true }),
+    getMinimumOrderQuantity(admin),
+    admin.from('item_name_master').select('id,name,aliases,is_active,rental_product_ids').eq('category','tezukuru').eq('inventory_role','rental_kit').order('sort_order')
+  ]);
+  const rentalPlans = (planData ?? []) as RentalPlan[];
+
   const productItems = (itemData ?? []).map((r) => ({
     id:r.id,
     name: r.name as string,
     excludedSlots: Array.isArray(r.excluded_slots) ? (r.excluded_slots as number[]) : [],
   }));
-
-  const minimumOrderQuantity = await getMinimumOrderQuantity(admin);
 
   // 商品(スロット位置を保持。最後に値のあるスロットまで配列化)
   const products: { name: string; quantity: string }[] = [];
@@ -235,10 +238,11 @@ export default async function RequestEditPage({
   }
   const trimmedProducts = products.slice(0, Math.max(lastFilled, 1));
 
-  const kits=await admin.from('item_name_master').select('id,name,aliases,is_active,rental_product_ids').eq('category','tezukuru').eq('inventory_role','rental_kit').order('sort_order');
   const existingKits=savedRentalItems(pd,kits.data??[]);const legacyKits=tezukuruKitNames(pd).map(name=>matchCapacityItem(name,kits.data??[])).filter(Boolean).map(i=>({item_id:i!.id,quantity:1}));
   const snsBool = data.sns_promotion_requested;
   const initialValues: TezukuruInitialValues = {
+    usageStart:pd._inventory_usage_start??"",
+    usageEnd:pd._inventory_usage_end??"",
     rentalItems:Array.isArray(pd._inventory_rental_items)?existingKits:legacyKits,
     applicantName: data.applicant_name || (isCopy ? data.company_staff_name_input ?? "" : ""),
     skipApplicantContact: isCopy || (pd as Record<string, unknown>)._inventory_skip_applicant_contact === true,
@@ -278,6 +282,7 @@ export default async function RequestEditPage({
         formTypes={formTypes}
         rentalPlans={rentalPlans}
         productItems={productItems}
+        shippingRequirements={{deliveryRequired:(pd as Record<string,unknown>)._inventory_delivery_required!==false,pickupRequired:(pd as Record<string,unknown>)._inventory_pickup_required!==false}}
         rentalItemsOptions={(kits.data??[]).filter(i=>i.is_active)}
         minimumOrderQuantity={minimumOrderQuantity}
         mode="edit"

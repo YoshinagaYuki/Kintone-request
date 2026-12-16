@@ -1,4 +1,5 @@
 import "server-only";
+import {cache} from "react";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -79,7 +80,8 @@ export async function getCurrentAdmin(
   return (await currentAdminContext(supabase)).admin;
 }
 
-export async function currentAdminContext(supabase: SupabaseClient) {
+// Reuse the layout authentication only for the same client and render.
+export const currentAdminContext = cache(async function currentAdminContext(supabase: SupabaseClient) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { user: null, admin: null };
   const { data } = await supabase
@@ -88,7 +90,7 @@ export async function currentAdminContext(supabase: SupabaseClient) {
     .eq("auth_user_id", user.id)
     .maybeSingle();
   return { user, admin: (data as AdminUser | null) ?? null };
-}
+});
 
 /** 有効(active)な管理者のみ許可。停止中・招待中・未登録は null(=拒否) */
 export function isActiveAdmin(admin: AdminUser | null): admin is AdminUser {

@@ -6,7 +6,8 @@ import {crossesMonth,validateBillingPreference,type BillingPart} from '@/lib/bil
 import {useFormDraft,DraftNotice} from "@/components/drafts/form-draft";
 import {EmailRecipientFields} from "./email-recipient-fields";
 
-import {SHIPPING_DATE_REQUEST_NOTE} from '@/lib/application-shipping';
+import {automaticShippingDay} from "@/lib/application-shipping";
+import {RentalShippingFields,UsagePeriodFields,useRentalDateChanges} from "./rental-fields";
 import {eventShippingDates,kitAllowsProduct,type KitProductRule} from '@/lib/tezukuru-application';
 import {addDays,validDate} from '@/lib/inventory/gantt';
 import { FormErrorSummary } from "./form-error-summary";
@@ -96,6 +97,8 @@ export type TezukuruInitialValues = {
   billingMonth?: string;
   shippingFee?: string;
   products?: ProductRow[];
+  usageStart?:string;
+  usageEnd?:string;
   deliveryDate?: string;
   deliveryPostal?: string;
   deliveryAddress?: string;
@@ -124,7 +127,7 @@ export function ApplyForm({
   requestId,
   draftKey, draftBaseline, onDraftDiscard,
   initialValues,
-  baseUpdatedAt,inventory,rentalItemsOptions,
+  baseUpdatedAt,inventory,rentalItemsOptions,shippingRequirements,
 }: {
   formTypes: ApplyFormType[];
   rentalPlans: RentalPlan[];
@@ -146,12 +149,15 @@ export function ApplyForm({
   draftBaseline?: string;
   onDraftDiscard?:()=>void;
   rentalItemsOptions?:(KitProductRule&{name:string})[];
+  shippingRequirements?:{deliveryRequired:boolean;pickupRequired:boolean};
   inventory?:{staff:{id:string;name:string}[];deliveryRequired:boolean;pickupRequired:boolean;onBack:()=>void;onSubmit:(payload:Record<string,unknown>)=>Promise<void>};
 }) {
   const router = useRouter();
   const pathname=usePathname();
   const iv = initialValues ?? {};
   const [skipApplicantContact,setSkipApplicantContact]=useState(!!iv.skipApplicantContact);
+  const deliveryRequired=inventory?.deliveryRequired??shippingRequirements?.deliveryRequired??true;
+  const pickupRequired=inventory?.pickupRequired??shippingRequirements?.pickupRequired??true;
   const optionalShippingDetails=!!inventory || mode === "edit";
   const canSkipApplicantContact=!!inventory || (mode === "edit" && !!iv.skipApplicantContact);
   const omitApplicantContact=canSkipApplicantContact && skipApplicantContact;
@@ -181,11 +187,11 @@ export function ApplyForm({
   const [billingParts,setBillingParts]=useState<BillingPart[]>(iv.billingParts??[]);
   const [shippingFee, setShippingFee] = useState(iv.shippingFee ?? "");
 
-  // 商品(最初は3行。最大10行まで追加可能)
+  // 商品(最大10行まで追加可能)
   const [products, setProducts] = useState<ProductRow[]>(
     iv.products && iv.products.length > 0
       ? iv.products
-      : [emptyProduct(), emptyProduct(), emptyProduct()]
+      : [emptyProduct()]
   );
 
   // 配送
@@ -223,11 +229,13 @@ export function ApplyForm({
   const usesRentalPlan = Boolean(selected?.has_rental_plan);
   // てずくーる限定項目(SNS宣伝)の表示判定。表示名ではなく is_tezukuru(App49)で判定
   const isTezukuru = Boolean(selected?.is_tezukuru);
-  const lockEventDates=isTezukuru&&!inventory&&(mode!=='edit'||!!iv.deliveryDate&&!!iv.pickupDate);
-  const [eventStart,setEventStart]=useState(iv.deliveryDate&&validDate(iv.deliveryDate)?addDays(iv.deliveryDate,1):'');
-  const [eventEnd,setEventEnd]=useState(iv.pickupDate&&validDate(iv.pickupDate)?addDays(iv.pickupDate,-1):'');
-  const deliveryDate=lockEventDates?(validDate(eventStart)?addDays(eventStart,-1):''):manualDeliveryDate;
-  const pickupDate=lockEventDates?(validDate(eventEnd)?addDays(eventEnd,1):''):manualPickupDate;
+  const lockEventDates=isTezukuru&&!inventory&&mode!=="edit";
+  const [eventStart,setEventStart]=useState(iv.usageStart||automaticShippingDay(iv.deliveryDate??"",1));
+  const [eventEnd,setEventEnd]=useState(iv.usageEnd||automaticShippingDay(iv.pickupDate??"",-1));
+  const {changeUsageDate,changeShippingDate}=useRentalDateChanges(
+    [eventStart,setEventStart],[eventEnd,setEventEnd],[manualDeliveryDate,setDeliveryDate],[manualPickupDate,setPickupDate]);
+  const deliveryDate=deliveryRequired?(lockEventDates?automaticShippingDay(eventStart,-1):manualDeliveryDate):"";
+  const pickupDate=pickupRequired?(lockEventDates?automaticShippingDay(eventEnd,1):manualPickupDate):"";
   const effectiveRentalStatus=isTezukuru?(inventory?'new_rental':mode==='edit'&&rentalStatus?rentalStatus:'already_renting'):rentalStatus;
 
 
@@ -276,10 +284,12 @@ export function ApplyForm({
     if(rentalItemsOptions){try{validateRentalItems(rentalItems,rentalItemsOptions,false);}catch(error){errs.push(error instanceof Error?error.message:'レンタル品と台数を確認してください');}}
 
     // 基本情報
-    if(lockEventDates){try{eventShippingDates(eventStart,eventEnd);}catch(e){errs.push(e instanceof Error?e.message:'イベント実施日を確認してください');}}
+    if(isTezukuru){try{eventShippingDates(eventStart,eventEnd);
+        if(deliveryDate&&deliveryDate>eventStart)throw Error("納品日は利用開始日以前にしてください。");
+        if(pickupDate&&pickupDate<eventEnd)throw Error("集荷日は利用最終日以降にしてください。");}catch(e){errs.push(e instanceof Error?e.message:'イベント実施日を確認してください');}}
     if (!agencyName.trim()) errs.push("企業名を入力してください。");
     if (!boothName.trim()) errs.push("送付先名を入力してください。");
-    if (!(!inventory&&billingSplit&&crossesMonth((lockEventDates?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(lockEventDates?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))))&&!billingMonth.trim()) errs.push("「◯月分として請求」を選択してください。");
+    if (!(!inventory&&billingSplit&&crossesMonth((isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))))&&!billingMonth.trim()) errs.push("「◯月分として請求」を選択してください。");
 
     // 商品・数量(セット必須・整数・最小数量)
     let hasProduct = false;
@@ -310,7 +320,7 @@ export function ApplyForm({
     if (!hasProduct) errs.push("商品を1つ以上入力してください。");
 
     // 配送(必須)
-    if(inventory?.deliveryRequired!==false){
+    if(deliveryRequired){
     if (!deliveryDate.trim()) errs.push("配送日付を入力してください。");
     if (!optionalShippingDetails && !deliveryPostal.trim()) errs.push("配送郵便番号を入力してください。");
     if (!optionalShippingDetails && !deliveryAddress.trim()) errs.push("配送住所を入力してください。");
@@ -319,7 +329,7 @@ export function ApplyForm({
 
     }
     // 集荷(必須)
-    if(inventory?.pickupRequired!==false){
+    if(pickupRequired){
     if (!pickupDate.trim()) errs.push("集荷日付を入力してください。");
     if (!optionalShippingDetails && !effPickupPostal.trim()) errs.push("集荷郵便番号を入力してください。");
     if (!optionalShippingDetails && !effPickupAddress.trim()) errs.push("集荷住所を入力してください。");
@@ -353,7 +363,7 @@ export function ApplyForm({
     const rawText = buildTezukuruFmt({
       agencyName,
       boothName,
-      billingMonth:!inventory&&billingSplit&&crossesMonth((lockEventDates?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(lockEventDates?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):'')))? `${Number(billingParts[0]?.month.slice(5)||1)}月分`:billingMonth,
+      billingMonth:!inventory&&billingSplit&&crossesMonth((isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):'')))? `${Number(billingParts[0]?.month.slice(5)||1)}月分`:billingMonth,
       shippingFee:mode==='edit'?shippingFee:'',
       products,
       deliveryDate,
@@ -380,13 +390,13 @@ export function ApplyForm({
     });
 
     let requestedBilling:BillingPart[]=[];
-    try{if(!inventory&&billingSplit&&crossesMonth((lockEventDates?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(lockEventDates?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))))requestedBilling=validateBillingPreference(billingParts,(lockEventDates?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(lockEventDates?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):'')));}catch(e){setErrors([e instanceof Error?e.message:'請求の分割を確認してください']);setSubmitting(false);return;}
+    try{if(!inventory&&billingSplit&&crossesMonth((isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))))requestedBilling=validateBillingPreference(billingParts,(isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):'')));}catch(e){setErrors([e instanceof Error?e.message:'請求の分割を確認してください']);setSubmitting(false);return;}
     const payload = {
       billing_parts:requestedBilling,
       form_type_id: selected.id,
       raw_text: rawText,
       structured: true,
-      ...(lockEventDates?{event_start:eventStart,event_end:eventEnd}:{}),
+      ...(isTezukuru?{event_start:eventStart,event_end:eventEnd,...(mode==="edit"?{separate_shipping_dates:true}:{})}:{}),
       applicant_name: applicantName.trim(),
       skip_applicant_contact: omitApplicantContact,
       applicant_phone: omitApplicantContact ? "" : applicantPhone.trim(),
@@ -473,8 +483,6 @@ export function ApplyForm({
 
   const inputClass =
     "mt-1 w-full rounded-md border border-gray-300 bg-white p-2.5 text-sm focus:border-blue-500 focus:outline-none";
-  const roInputClass =
-    "mt-1 w-full rounded-md border border-gray-200 bg-gray-100 p-2.5 text-sm text-gray-600";
   const labelClass = "block text-sm font-medium text-gray-700";
   const req = <span className="text-red-600">*</span>;
   const filledProductCount = validProducts(products).length;
@@ -506,6 +514,8 @@ export function ApplyForm({
         "取次店名": fieldId("agencyName"),
         "「◯月分": fieldId("billingMonth"),
         "配送料": fieldId("shippingFee"),
+        "イベント実施日": fieldId("usageStart"),
+        "利用開始日":fieldId("usageStart"),"利用最終日":fieldId("usageEnd"),
         "配送日付": fieldId("deliveryDate"),
         "配送郵便番号": fieldId("deliveryPostal"),
         "配送住所": fieldId("deliveryAddress"),
@@ -631,7 +641,7 @@ export function ApplyForm({
                 />
               </div>
               <div>
-                <label htmlFor={fieldId("boothName")} className={labelClass}>送付先名 {req}</label>
+                <label htmlFor={fieldId("boothName")} className={labelClass}>店舗・イベント会場名 {req}</label>
                 <input
                   type="text"
                   id={fieldId("boothName")} value={boothName}
@@ -644,14 +654,14 @@ export function ApplyForm({
             </div>
           </section>
 
+          {isTezukuru&&<UsagePeriodFields fieldId={fieldId} start={eventStart} end={eventEnd} onDate={changeUsageDate} automatic={lockEventDates}/>}
+<BillingPreferenceFields allowSplit={!inventory} start={(isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):''))} end={(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
           {usesRentalPlan&&effectiveRentalStatus==='new_rental'&&<section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm"><label htmlFor={fieldId("rentalPlanId")} className={labelClass}>レンタルプラン {req}</label><select id={fieldId("rentalPlanId")} value={rentalPlanId} onChange={e=>setRentalPlanId(e.target.value)} className={inputClass}><option value="">選択してください</option>{rentalPlans.filter(p=>p.is_active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><p className="mt-1 text-xs text-gray-500">本登録する案件のレンタルプランを選択してください。</p></section>}
           {rentalItemsOptions&&<RentalItemFields options={rentalItemsOptions} value={rentalItems} onChange={setRentalItems}/>}
-          {lockEventDates&&<section className="rounded-2xl border border-blue-100 bg-blue-50/40 p-4"><h2 className="font-semibold text-slate-800">イベント実施日</h2><div className="mt-3 grid grid-cols-2 gap-3"><label className={labelClass}>開始日 {req}<input aria-label="イベント開始日" type="date" required min="2000-01-02" max="2100-12-30" value={eventStart} onChange={e=>{const d=e.target.value;setEventStart(d);if(!eventEnd||eventEnd<d)setEventEnd(d);}} className={inputClass}/></label><label className={labelClass}>終了日 {req}<input aria-label="イベント終了日" type="date" required min={eventStart||'2000-01-02'} max="2100-12-30" value={eventEnd} onChange={e=>setEventEnd(e.target.value)} className={inputClass}/></label></div><p className="mt-2 text-xs leading-6 text-slate-500">{SHIPPING_DATE_REQUEST_NOTE}</p></section>}
-<BillingPreferenceFields allowSplit={!inventory} start={(lockEventDates?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):''))} end={(lockEventDates?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
           {/* 商品(コンテンツ)①〜⑩ */}
           <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-gray-800">商品 {req}</h2>
+              <h2 className="text-sm font-semibold text-gray-800">貸出内容 {req}</h2>
               <span className="text-xs text-gray-500">
                 {filledProductCount} / {MAX_PRODUCTS} 件
               </span>
@@ -711,107 +721,13 @@ export function ApplyForm({
             )}
           </section>
 
-          {/* 配送 */}
-          {inventory?.deliveryRequired!==false&&<section id="delivery-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-gray-800">配送</h2>{optionalShippingDetails&&<p className="mt-2 text-xs text-slate-500">住所・郵便番号・氏名・連絡先は後から入力できます（空欄可）。</p>}
-            <div className="mt-3 space-y-3">
-              <div>
-                <label htmlFor={fieldId("deliveryDate")} className={labelClass}>配送日付 {req}</label>
-                <input type="date" id={fieldId("deliveryDate")} readOnly={lockEventDates} aria-readonly={lockEventDates} value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={fieldId("deliveryPostal")} className={labelClass}>郵便番号 {!optionalShippingDetails&&req}</label>
-                <input type="text" id={fieldId("deliveryPostal")} value={deliveryPostal} onChange={(e) => setDeliveryPostal(e.target.value)} maxLength={10} inputMode="numeric" placeholder="123-4567" className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={fieldId("deliveryAddress")} className={labelClass}>住所 {!optionalShippingDetails&&req}</label>
-                <input type="text" id={fieldId("deliveryAddress")} value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} maxLength={300} placeholder="東京都〇〇区〇〇 1-2-3" className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={fieldId("deliveryReceiver")} className={labelClass}>受領者氏名 {!optionalShippingDetails&&req}</label>
-                <input type="text" id={fieldId("deliveryReceiver")} value={deliveryReceiver} onChange={(e) => setDeliveryReceiver(e.target.value)} maxLength={100} placeholder="当日の受け取り担当者" className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={fieldId("deliveryContact")} className={labelClass}>連絡先 {!optionalShippingDetails&&req}</label>
-                <input type="tel" id={fieldId("deliveryContact")} value={deliveryContact} onChange={(e) => setDeliveryContact(e.target.value)} maxLength={30} inputMode="tel" placeholder="090-1234-5678" className={inputClass} />
-              </div>
-            </div>
-          </section>}
-
-          {/* 集荷 */}
-          {inventory?.pickupRequired!==false&&<section id="pickup-information" className="scroll-mt-24 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-gray-800">集荷</h2>{optionalShippingDetails&&<p className="mt-2 text-xs text-slate-500">住所・郵便番号・氏名・連絡先は後から入力できます（空欄可）。</p>}
-
-            <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-blue-50 p-2.5 text-sm font-medium text-blue-800">
-              <input
-                type="checkbox"
-                checked={sameAsDelivery}
-                onChange={(e) => setSameAsDelivery(e.target.checked)}
-                className="h-4 w-4 accent-blue-600"
-              />
-              配送情報と同じ(郵便番号・住所・引渡者氏名・連絡先を配送からコピー)
-            </label>
-
-            <div className="mt-3 space-y-3">
-              <div>
-                <label htmlFor={fieldId("pickupDate")} className={labelClass}>集荷日付 {req}</label>
-                {/* 集荷日付は「配送情報と同じ」の対象外(独立入力) */}
-                <input type="date" id={fieldId("pickupDate")} readOnly={lockEventDates} aria-readonly={lockEventDates} value={pickupDate} onChange={(e) => setPickupDate(e.target.value)} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={fieldId("effPickupPostal")} className={labelClass}>郵便番号 {!optionalShippingDetails&&req}</label>
-                <input type="text" id={fieldId("effPickupPostal")} value={effPickupPostal} onChange={(e) => setPickupPostal(e.target.value)} readOnly={sameAsDelivery} maxLength={10} inputMode="numeric" placeholder="123-4567" className={sameAsDelivery ? roInputClass : inputClass} />
-              </div>
-              <div>
-                <label htmlFor={fieldId("effPickupAddress")} className={labelClass}>住所 {!optionalShippingDetails&&req}</label>
-                <input type="text" id={fieldId("effPickupAddress")} value={effPickupAddress} onChange={(e) => setPickupAddress(e.target.value)} readOnly={sameAsDelivery} maxLength={300} placeholder="東京都〇〇区〇〇 1-2-3" className={sameAsDelivery ? roInputClass : inputClass} />
-              </div>
-              <div>
-                <label htmlFor={fieldId("effPickupHandover")} className={labelClass}>当日引渡者氏名 {!optionalShippingDetails&&req}</label>
-                <input type="text" id={fieldId("effPickupHandover")} value={effPickupHandover} onChange={(e) => setPickupHandover(e.target.value)} readOnly={sameAsDelivery} maxLength={100} placeholder="当日の引き渡し担当者" className={sameAsDelivery ? roInputClass : inputClass} />
-              </div>
-              <div>
-                <label htmlFor={fieldId("effPickupContact")} className={labelClass}>連絡先 {!optionalShippingDetails&&req}</label>
-                <input type="tel" id={fieldId("effPickupContact")} value={effPickupContact} onChange={(e) => setPickupContact(e.target.value)} readOnly={sameAsDelivery} maxLength={30} inputMode="tel" placeholder="090-1234-5678" className={sameAsDelivery ? roInputClass : inputClass} />
-              </div>
-            </div>
-          </section>}
-
-          {/* 伝票番号連絡先 */}
-          <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-gray-800">
-              伝票番号連絡先 <span className="text-xs font-normal text-gray-500">(任意)</span>
-            </h2>
-            <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900">配送伝票（伝票番号）の通知先をご入力ください。to・ccは、それぞれメールアドレス1件のみ登録できます。複数のメールアドレスは入力できません。</p>
-            <div className="mt-3 space-y-3">
-              <div>
-                <label htmlFor={fieldId("slipTo")} className={labelClass}>to</label>
-                <input type="text" id={fieldId("slipTo")} value={slipTo} onChange={(e) => setSlipTo(e.target.value)} maxLength={254} placeholder="伝票番号の通知先(to)" className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={fieldId("slipCc")} className={labelClass}>cc</label>
-                <input type="text" id={fieldId("slipCc")} value={slipCc} onChange={(e) => setSlipCc(e.target.value)} maxLength={254} placeholder="伝票番号の通知先(cc)" className={inputClass} />
-              </div>
-            </div>
-          </section>
-
-          {/* 緊急時責任者 */}
-          <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-gray-800">
-              緊急時責任者 <span className="text-xs font-normal text-gray-500">(任意)</span>
-            </h2>
-            <button type="button" disabled={!deliveryReceiver.trim()&&!deliveryContact.trim()} onClick={()=>{setEmergencyName(deliveryReceiver);setEmergencyPhone(deliveryContact);}} className="mt-2 min-h-11 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-blue-700 disabled:opacity-40">同上（配送先の受領者・連絡先）</button>
-        <div className="mt-3 space-y-3">
-              <div>
-                <label htmlFor={fieldId("emergencyName")} className={labelClass}>氏名</label>
-                <input type="text" id={fieldId("emergencyName")} value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} maxLength={100} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor={fieldId("emergencyPhone")} className={labelClass}>電話番号</label>
-                <input type="tel" id={fieldId("emergencyPhone")} value={emergencyPhone} onChange={(e) => setEmergencyPhone(e.target.value)} maxLength={30} inputMode="tel" className={inputClass} />
-              </div>
-            </div>
-          </section>
+          <RentalShippingFields fieldId={fieldId} locked={lockEventDates} optional={optionalShippingDetails}
+        same={sameAsDelivery} onSame={setSameAsDelivery} pickupNameId="effPickupHandover"
+        delivery={{required:deliveryRequired,date:[deliveryDate,v=>changeShippingDate("delivery",v)],postal:[deliveryPostal,setDeliveryPostal],
+          address:[deliveryAddress,setDeliveryAddress],name:[deliveryReceiver,setDeliveryReceiver],contact:[deliveryContact,setDeliveryContact]}}
+        pickup={{required:pickupRequired,date:[pickupDate,v=>changeShippingDate("pickup",v)],postal:[effPickupPostal,setPickupPostal],
+          address:[effPickupAddress,setPickupAddress],name:[effPickupHandover,setPickupHandover],contact:[effPickupContact,setPickupContact]}}
+        to={[slipTo,setSlipTo]} cc={[slipCc,setSlipCc]} emergencyName={[emergencyName,setEmergencyName]} emergencyPhone={[emergencyPhone,setEmergencyPhone]} />
 
           {/* SNS宣伝(てずくーるのみ・必須) */}
           {isTezukuru && (

@@ -1,3 +1,4 @@
+import {reviewedEventPeriod} from "@/lib/tezukuru-application";
 import {parseTransport} from '@/lib/inventory/shipping-policy';
 import {SHIPPING_DETAIL_LABELS,omitDisabledConfirmationShipping} from '@/lib/inventory/confirmation-shipping';
 import {manualEditConflicts} from '@/lib/inventory/manual-assignment';
@@ -63,7 +64,10 @@ async function handler(req:NextRequest){const a=await inventoryAccess();if('erro
  if(!/^(?:[1-9]|1[0-2])月分$/.test(String(data[L.billingMonth])))throw Error('請求対象月を選択してください');
  const names=p.records.map(r=>model.items.find(i=>i.id===r.itemId)!.name);if(tezu){const kitLines:any[]=[];for(const r of p.records){const line=kitLines.find(l=>l.item_id===r.itemId);if(line)line.quantity++;else kitLines.push({item_id:r.itemId,name:model.items.find(i=>i.id===r.itemId)!.name,quantity:1});}Object.assign(data,rentalMetadata(kitLines));}else for(let i=1;i<=5;i++)if(String(data[equipmentLabel(i)]??'')!==(names[i-1]??''))throw Error('商品は仮押さえの編集画面で変更してから本登録してください');
  for(const key of Object.keys(data))if(!(key in omitDisabledConfirmationShipping(data,deliveryRequired,pickupRequired)))delete data[key];
- const patch=bookingPatch({item_id:p.source.itemId,staff:staff.name,store:data[tezu?L.eventBoothName:L.eventBooth],start:tezu?b.start:data[L.usageStart],end:tezu?b.end:data[L.usageEnd],delivery:data[L.deliveryDate]??'',pickup:data[L.pickupDate]??'',deliveryRequired,pickupRequired,from:[String(tezu?b.start:data[L.usageStart]),String(data[L.deliveryDate]??'')].filter(Boolean).sort()[0],to:[String(tezu?b.end:data[L.usageEnd]),String(data[L.pickupDate]??'')].filter(Boolean).sort().at(-1)});
+ const period=tezu?reviewedEventPeriod(input.event_start??b.start,input.event_end??b.end,data[L.deliveryDate],data[L.pickupDate]):null;
+ const usageStart=period?period._inventory_usage_start:data[L.usageStart];
+ const usageEnd=period?period._inventory_usage_end:data[L.usageEnd];
+ const patch=bookingPatch({item_id:p.source.itemId,staff:staff.name,store:data[tezu?L.eventBoothName:L.eventBooth],start:usageStart,end:usageEnd,delivery:data[L.deliveryDate]??'',pickup:data[L.pickupDate]??'',deliveryRequired,pickupRequired,from:[String(usageStart),String(data[L.deliveryDate]??'')].filter(Boolean).sort()[0],to:[String(usageEnd),String(data[L.pickupDate]??'')].filter(Boolean).sort().at(-1)});
  if(tezu&&((patch.delivery&&patch.delivery>patch.start)||(patch.pickup&&patch.pickup<patch.end)))throw Error('納品日は利用開始日以前、集荷日は利用終了日以降にしてください');
  // Preserve explicitly reserved transit/inspection padding if usage/shipping dates are unchanged.
  if(patch.start===b.start&&patch.end===b.end&&patch.delivery===b.delivery&&patch.pickup===b.pickup){patch.from=b.from;patch.to=b.to;}

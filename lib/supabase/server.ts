@@ -1,10 +1,12 @@
+import {cache} from "react";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions };
 
 /** Server Component / Route Handler 用クライアント(ログインユーザーの権限で動作) */
-export async function createClient() {
+// React cache is scoped to a single Server Component render. No cross-user client reuse.
+export const createClient = cache(async function createClient() {
   const cookieStore = await cookies();
 
   return createServerClient(
@@ -27,4 +29,4 @@ export async function createClient() {
       },
     }
   );
-}
+});

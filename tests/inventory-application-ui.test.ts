@@ -54,3 +54,37 @@ test('matching provides a direct request edit link and clearly identifies the re
  assert.match(html,/href="\/admin\/requests\/r\/edit"/);assert.match(html,/申請内容を修正/);assert.match(html,/あひるサンダー × 2台/);
  const readonly=render(React.createElement(InventoryMatchPicker,{requestId:'r',candidates:[],selected:[],items:[],masterLabel:'商品マスタ',requestedItems:['あひるサンダー']}));assert.doesNotMatch(readonly,/href="\/admin\/requests\/r\/edit"/);
 });
+
+test("three brands share the same ordered shipping controls, with automatic dates on public forms", () => {
+  const initialValues = {
+    usageStart: "2027-01-01", usageEnd: "2027-01-03",
+    deliveryDate: "2026-12-28", pickupDate: "2027-01-08"
+  };
+  const equipment = {formTypeId: "test", productOptions: ["テスト"], initialValues};
+  const forms = [
+    React.createElement(AllmightApplyForm, equipment),
+    React.createElement(ApplyForm, {formTypes, rentalPlans, productItems: [], minimumOrderQuantity: 0, initialValues}),
+    React.createElement(AllmightApplyForm, {...equipment, submission: {endpoint: "/api/business-applications", business: "ryogames"}})
+  ];
+  for (const form of forms) {
+    const html=render(form);
+    let index=0;
+    for (const part of ["入力者情報", "基本情報", "利用期間", "請求・配送について", "貸出内容", "＋ 商品を追加", "納品日", "受領者氏名", "配送先と同じ", "集荷日", "引渡者氏名", "伝票番号連絡先", "緊急時責任者", "配送先の氏名・電話番号をコピー","申請する"]) {
+      const next=html.indexOf(part,index);
+      assert.ok(next>=index, part);
+      index=next+part.length;
+    }
+    assert.match(html,/deliveryDate[^>]*readOnly=""[^>]*value="2026-12-31"/);
+    assert.match(html,/pickupDate[^>]*readOnly=""[^>]*value="2027-01-04"/);
+  }
+});
+test("staff edits retain both separate shipping dates and original rental dates on Tezukuru",()=>{
+  const html=render(React.createElement(ApplyForm,{formTypes,rentalPlans,productItems:[],minimumOrderQuantity:0,mode:"edit",initialValues:{
+    usageStart:"2027-01-01",usageEnd:"2027-01-02",deliveryDate:"2026-12-28",pickupDate:"2027-01-08"
+  }}));
+  assert.match(html,/usageStart[^>]*value="2027-01-01"/);
+  assert.match(html,/usageEnd[^>]*value="2027-01-02"/);
+  assert.match(html,/deliveryDate[^>]*value="2026-12-28"/);
+  assert.match(html,/pickupDate[^>]*value="2027-01-08"/);
+  assert.doesNotMatch(html,/(?:deliveryDate|pickupDate)[^>]*readOnly=""/);
+});

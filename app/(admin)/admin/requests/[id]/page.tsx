@@ -9,7 +9,7 @@ import {applyApprovalFees} from '@/lib/approval-fees';
 import{shippingAddressIssues}from'@/lib/inventory/shipping-policy';
 import{confirmationMapping,applyConfirmationShipping}from'@/lib/inventory/confirmation-shipping';
 import{requestShipping}from'@/lib/inventory/request-shipping';
-import{loadInventoryModel}from'@/lib/inventory/model';
+import {loadRequestKits} from "@/lib/inventory/request-kits";
 import{InventoryCopyPanel}from'@/components/admin/inventory-copy-panel';
 import{InventorySyncStatus}from'@/components/admin/inventory-sync-status';
 import Link from "next/link";
@@ -152,30 +152,63 @@ export default async function RequestDetailPage({
   if (localRequestKey(id)) return <LocalRequestDetail requestKey={id}/>;
   const supabase = await createClient();
 
-  const { data } = await supabase
+  const [{data},me] = await Promise.all([supabase
     .from("requests")
     .select(
       "id, staff_review_state, staff_review_revision, inventory_parent_request_id, raw_text, parsed_data, status, reject_reason, kintone_record_id, management_no, form_type_id, form_type_version, created_at, applicant_name, applicant_phone, applicant_email, rental_status, requested_rental_plan_id, approved_rental_plan_id, customer_requests, approved_contents, is_structured, sns_promotion_requested, billing_type, allmight_delivery_arrangement, allmight_pickup_arrangement, allmight_delivery_time, allmight_pickup_time, allmight_arrangement_updated_at, allmight_arrangement_sync_failed, deleted_at, deleted_by, processing_at, company_staff_name_input, approved_staff_name, application_email_sent_at, approval_email_sent_at, application_email_error, approval_email_error, form_types(name, kintone_app_id, field_mapping, parser_config)"
     )
     .eq("id", id)
-    .maybeSingle();
+    .maybeSingle(),getCurrentAdmin(supabase)]);
 
   if (!data) notFound();
   const request = data as unknown as Detail;
   const service = createAdminClient();
   const isShippingBusiness = [10,49].includes(request.form_types?.kintone_app_id ?? 0);
-  const [reviewRow,extensionCheck,me,dspRow,historyResult] = await Promise.all([
+  const isAllmight = request.form_types?.kintone_app_id === 10;
+  const itemCategory=isAllmight?"allmight":"tezukuru";
+  const usesRentalPlan=(request.form_types?.parser_config?.select_fields ?? []).some(
+    (sf) => sf.label === "レンタルプラン"
+  );
+  const [reviewRow,extensionCheck,dspRow,historyResult,membership,{data:plansData},{data:itemData},{data:staffData},
+     versioned,copyPreview,inventoryJobs,kits] = await Promise.all([
     service.from('request_staff_reviews').select('reason,reviewer_mail_error,requester_mail_error').eq('request_id',id).maybeSingle(),
     supabase.from("inventory_extensions").select("id").or(`parent_request_id.eq.${id},child_request_id.eq.${id}`).limit(1),
-    getCurrentAdmin(supabase),
     isShippingBusiness && !request.deleted_at ? service.from("dsp_request_messages").select("message").eq("request_id",id).maybeSingle() : null,
     supabase.from("request_histories").select("id, action, actor, detail, created_at").eq("request_id",id)
       .order("created_at",{ascending:true}).order("id",{ascending:true}),
+    isActiveAdmin(me) ? service.from("admin_user_businesses").select("form_type_id")
+    .eq("admin_user_id",me.id).eq("form_type_id",request.form_type_id).maybeSingle() : null,
+    usesRentalPlan
+    ? supabase
+        .from("rental_plans")
+        .select("id, name, description, sort_order, is_active")
+        .order("sort_order", { ascending: true })
+    : { data: [] },
+    supabase
+    .from("item_name_master")
+    .select("name, aliases, sort_order").is("inventory_role",null)
+    .eq("category", itemCategory)
+    .eq("is_active", true)
+    .order("sort_order", { ascending: true }),
+    supabase
+    .from("staff_members")
+    .select("name, is_active, sort_order")
+    .eq("is_active", true)
+    .order("sort_order", { ascending: true })
+    .order("name", { ascending: true }),
+    getVersionedConfig(
+    supabase,
+    request.form_type_id,
+    request.form_type_version
+  ),
+    supabase.from('inventory_copy_requests').select('id').eq('id',id).maybeSingle(),
+    supabase.from('inventory_change_jobs').select('id,request_id,status,error,created_at').eq('request_id',request.id).neq('status','succeeded'),
+    request.form_types?.kintone_app_id===49
+       ?loadRequestKits(supabase,id,{...request.parsed_data,...request.approved_contents})
+       :[],
   ]);
   const hasExtension = Boolean(extensionCheck.error || extensionCheck.data?.length || request.inventory_parent_request_id);
-  const isAllmight = request.form_types?.kintone_app_id === 10;
-  const membership = isActiveAdmin(me) ? await service.from("admin_user_businesses").select("form_type_id")
-    .eq("admin_user_id",me.id).eq("form_type_id",request.form_type_id).maybeSingle() : null;
+
   const canManage = !!membership?.data;
   const canEditArrangement = isAllmight && canManage;
   const canShare = isShippingBusiness && isActiveAdmin(me) && (canManage || isMaster(me));
@@ -190,7 +223,8 @@ export default async function RequestDetailPage({
   const historiesData = historyResult.data;
 
   const histories = (historiesData ?? []) as History[];
-  let rentalRows:{item_id:string;name:string;quantity:number;inactive?:boolean}[]=[];let rentalReadError=false;if(request.form_types?.kintone_app_id===49){try{const inventory=await loadInventoryModel(supabase,'','tezukuru');for(const r of inventory.allRecords.filter(r=>r.booking.kind==='request'&&r.booking.id===id)){const item=inventory.items.find(i=>i.id===r.itemId),line=rentalRows.find(l=>l.item_id===r.itemId);if(line)line.quantity++;else rentalRows.push({item_id:r.itemId,name:item?.name??'レンタル品',quantity:1,inactive:item?.is_active===false});}}catch{rentalReadError=true;}}
+  const rentalRows=kits??[];
+  const rentalReadError=kits===null;
   const parsedEntries = Object.entries(request.parsed_data ?? {}).filter(([key])=>!key.startsWith('_inventory_')&&key!=='_billing_request');
   const shippingSynced = histories.some((h) => h.action === "shipping_synced");
 
@@ -217,15 +251,7 @@ export default async function RequestDetailPage({
     .map((label) => `${label}が未入力です。`);
 
   // レンタルプラン(てずくーる)関連
-  const usesRentalPlan = (request.form_types?.parser_config?.select_fields ?? []).some(
-    (sf) => sf.label === "レンタルプラン"
-  );
-  const { data: plansData } = usesRentalPlan
-    ? await supabase
-        .from("rental_plans")
-        .select("id, name, description, sort_order, is_active")
-        .order("sort_order", { ascending: true })
-    : { data: [] };
+
   const allPlans = (plansData ?? []) as RentalPlan[];
   const activePlans = allPlans.filter((p) => p.is_active);
   const planName = (pid: string | null) =>
@@ -234,14 +260,7 @@ export default async function RequestDetailPage({
   const approvedPlanName = planName(request.approved_rental_plan_id);
 
   // コンテンツ確定用: 商品マスタ(有効な正式名称)と、申請入力からの自動選択
-  const itemCategory =
-    request.form_types?.name === "オールマイト" ? "allmight" : "tezukuru";
-  const { data: itemData } = await supabase
-    .from("item_name_master")
-    .select("name, aliases, sort_order").is("inventory_role",null)
-    .eq("category", itemCategory)
-    .eq("is_active", true)
-    .order("sort_order", { ascending: true });
+
   const itemEntries: ItemMasterEntry[] = (itemData ?? []).map((r) => ({
     name: r.name as string,
     aliases: Array.isArray(r.aliases) ? (r.aliases as string[]) : [],
@@ -273,12 +292,7 @@ export default async function RequestDetailPage({
   }).filter((s): s is ApproveContentSlot => s !== null);
 
   // 弊社担当者: 担当者マスター(有効)から自動照合(既存の商品照合ロジックを再利用)
-  const { data: staffData } = await supabase
-    .from("staff_members")
-    .select("name, is_active, sort_order")
-    .eq("is_active", true)
-    .order("sort_order", { ascending: true })
-    .order("name", { ascending: true });
+
   const staffOptions = (staffData ?? []).map((r) => r.name as string);
   // 照合は 完全一致 / 部分一致 / 名字一致 / 類似度50%以上 のみ(読み仮名は使わない)
   const staffCandidates = (staffData ?? []).map((r) => ({
@@ -294,11 +308,7 @@ export default async function RequestDetailPage({
     : staffMatch.suggested;
 
   // 申請時点の version の定義を使用(FMT改訂後も過去申請の表示・承認が壊れない)
-  const versioned = await getVersionedConfig(
-    supabase,
-    request.form_type_id,
-    request.form_type_version
-  );
+
   const fieldMapping =
     versioned?.field_mapping ?? request.form_types?.field_mapping ?? null;
 
@@ -314,7 +324,7 @@ export default async function RequestDetailPage({
   // プレビュー用 parsed_data: レンタルプランは承認/申請プラン名で補完
   // (already_renting で未確定でも他項目の検証ができるよう、承認時に選択する旨のプレースホルダを入れる)
   const previewParsed: Record<string, string> = { ...(request.parsed_data ?? {}) };
-  const copyPreview=await supabase.from('inventory_copy_requests').select('id').eq('id',id).maybeSingle();
+
   if(copyPreview.data)(previewParsed as Record<string,unknown>)._inventory_copy=true;
   // 承認画面で選択済みのコンテンツ正式名称をプレビューへ反映
   for (const [label, name] of Object.entries(approvedContents)) {
@@ -368,7 +378,7 @@ export default async function RequestDetailPage({
 
   const approvalShipping=requestShipping(request,request.form_types?.kintone_app_id??0);
   const copyShippingIssues=request.status==='pending'&&!isDeleted&&approvalShipping?shippingAddressIssues({...approvalShipping.dates,transport:approvalShipping.transport}):[];
-  const inventoryJobs=await supabase.from('inventory_change_jobs').select('id,request_id,status,error,created_at').eq('request_id',request.id).neq('status','succeeded');
+
   return (
     <main className="request-detail mx-auto w-full max-w-4xl px-4 py-8 sm:py-10">
       <Link

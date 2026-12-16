@@ -9,3 +9,14 @@ export function kitAllowsProduct(productId:string,kits:KitProductRule[],selected
  const selected=kits.filter(k=>selectedIds.includes(k.id));
  return selected.length>0&&selected.some(k=>k.rental_product_ids==null||k.rental_product_ids.includes(productId));
 }
+
+// Admin approvals and edits can move shipping independently of the event.
+// The public endpoint always derives the dates with eventShippingDates.
+export function reviewedEventPeriod(start:unknown,end:unknown,delivery:unknown,pickup:unknown){
+ const dates=eventShippingDates(start,end);
+ if(delivery!=null&&delivery!==""&&(!validDate(delivery)||delivery>dates.start||delivery<"2000-01-01"))
+   throw Error("納品日は利用開始日以前にしてください。");
+ if(pickup!=null&&pickup!==""&&(!validDate(pickup)||pickup<dates.end||pickup>"2100-12-31"))
+   throw Error("集荷日は利用最終日以降にしてください。");
+ return {_inventory_usage_start:dates.start,_inventory_usage_end:dates.end};
+}

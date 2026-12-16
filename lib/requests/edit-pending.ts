@@ -2,7 +2,7 @@ import {BILLING_PREFERENCE,validateBillingPreference,billingPreferenceData} from
 import {editRegisteredRequest} from './edit-registered';
 import {reviewAccess,sendStaffReviewMail,ensureStaffReview} from '@/lib/staff-review/server';
 import {approvalFees,savedApprovalFees} from '@/lib/approval-fees';
-import {eventShippingDates} from '@/lib/tezukuru-application';
+import {eventShippingDates,reviewedEventPeriod} from '@/lib/tezukuru-application';
 import {assertKitProducts} from '@/lib/tezukuru-application-server';
 import{parseEmailRecipients}from'@/lib/email-recipients';
 import{confirmationShippingLabels,SHIPPING_DETAIL_LABELS}from'@/lib/inventory/confirmation-shipping';
@@ -57,6 +57,7 @@ export async function editPendingRequest(
     billing_parts?:unknown;
     raw_text?: string;
     rental_items?:unknown;
+    separate_shipping_dates?:boolean;
     event_start?:unknown;
     event_end?:unknown;
     structured?: boolean;
@@ -214,7 +215,7 @@ export async function editPendingRequest(
 
   const omittedShipping=[...SHIPPING_DETAIL_LABELS,...confirmationShippingLabels({...request.parsed_data,...(copy.data?{_inventory_copy:true}:{})})];
   effectiveConfig.required_labels=(effectiveConfig.required_labels??[]).filter(label=>!omittedShipping.includes(label as any));
-  if(isTezukuru&&!copy.data&&(body.event_start!==undefined||body.event_end!==undefined)){try{const dates=eventShippingDates(body.event_start,body.event_end);effectiveRawText=rewriteInventoryFmt(effectiveRawText,{'配送日付':dates.delivery,'集荷日付':dates.pickup});}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'イベント実施日を確認してください']},{status:400});}}
+  if(isTezukuru&&body.separate_shipping_dates!==true&&!copy.data&&(body.event_start!==undefined||body.event_end!==undefined)){try{const dates=eventShippingDates(body.event_start,body.event_end);effectiveRawText=rewriteInventoryFmt(effectiveRawText,{'配送日付':dates.delivery,'集荷日付':dates.pickup});}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'イベント実施日を確認してください']},{status:400});}}
   const result = parseFmt(effectiveRawText, effectiveConfig);
   if (!result.ok) {
     return NextResponse.json({ errors: result.errors }, { status: 400 });
@@ -262,10 +263,20 @@ export async function editPendingRequest(
     return NextResponse.json({ errors: slotErrors }, { status: 400 });
   }
 
+  let reviewedPeriod:ReturnType<typeof reviewedEventPeriod>|undefined;
+  if(isTezukuru&&body.separate_shipping_dates===true){
+    try {
+      reviewedPeriod=reviewedEventPeriod(body.event_start,body.event_end,result.data["配送日付"],result.data["集荷日付"]);
+      Object.assign(result.data,reviewedPeriod);
+    }catch(e){
+      return NextResponse.json({errors:[e instanceof Error?e.message:"利用期間・配送日を確認してください"]},{status:400});
+    }
+  }
   if(body.billing_parts!==undefined){try{const p=result.data as Record<string,any>;Object.assign(p,billingPreferenceData([]));if(!Array.isArray(body.billing_parts))throw Error('請求の分割を確認してください');if(body.billing_parts.length){const start=p._inventory_usage_start||p['利用開始日']||(validDate(p['配送日付'])?addDays(p['配送日付'],1):'');const end=p._inventory_usage_end||p['利用最終日']||(validDate(p['集荷日付'])?addDays(p['集荷日付'],-1):'');Object.assign(p,billingPreferenceData(validateBillingPreference(body.billing_parts,start,end)));}}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'請求の分割を確認してください']},{status:400});}}
   if(body.billing_parts===undefined)Object.assign(result.data,{_billing_request:request.parsed_data?._billing_request??'',[BILLING_PREFERENCE]:request.parsed_data?.[BILLING_PREFERENCE]??''});
   const before=request.parsed_data??{};const internal=Object.fromEntries(Object.entries(before).filter(([key])=>(key.startsWith('_inventory_')||key.startsWith('_monthly_'))));Object.assign(result.data,internal,savedApprovalFees(before),{_inventory_optional_shipping_details:true});try{const fees=approvalFees(result.data,body);if(body.delivery_fee!==undefined)delete (result.data as any)._approved_delivery_fee;if(body.rental_fee!==undefined)delete (result.data as any)._internal_rental_fee;Object.assign(result.data,fees);}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'費用を確認してください']},{status:400});}if(isTezukuru){if(body.rental_items!==undefined){const kits=await admin.from('item_name_master').select('id,name,is_active').eq('category','tezukuru').eq('inventory_role','rental_kit').eq('is_active',true);if(kits.error)return NextResponse.json({errors:['レンタル品マスタを確認できません']},{status:503});try{const meta=rentalMetadata(validateRentalItems(body.rental_items,kits.data??[],false));await assertKitProducts(admin,result.data,meta._inventory_rental_items.map(l=>l.item_id));Object.assign(result.data,meta);effectiveRawText=rewriteInventoryFmt(effectiveRawText,{'レンタル品一覧':meta['レンタル品一覧']});}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'レンタル品を確認してください']},{status:400});}}for(const [date,key,offset]of[['配送日付','_inventory_usage_start',1],['集荷日付','_inventory_usage_end',-1]]as const)if((result.data[date]!==before[date]||!validDate((result.data as any)[key]))&&validDate(result.data[date]))Object.assign(result.data,{[key]:addDays(result.data[date],offset)});}
 
+  if (reviewedPeriod)Object.assign(result.data,reviewedPeriod);
   const transport=refreshTransportAddresses(before,result.data);if(transport)Object.assign(result.data,{_inventory_transport:transport});
   const newParsed = result.data;
 

@@ -10,14 +10,15 @@ const ALLMIGHT_PUBLIC = process.env.ALLMIGHT_PUBLIC === "true";
 export default async function ApplyTopPage() {
   const supabase = createAdminClient();
 
-  const { data } = await supabase
-    .from("form_types")
-    .select("kintone_app_id, is_active")
-    .eq("is_active", true);
+  const [{ data }, customBusinesses, customNames] = await Promise.all([
+    supabase.from("form_types").select("kintone_app_id").eq("is_active", true),
+    supabase
+      .from("inventory_business_settings")
+      .select("category,public_slug")
+      .eq("applications_enabled", true),
+    supabase.from("item_categories").select("code,name"),
+  ]);
   const activeAppIds = new Set((data ?? []).map((r) => r.kintone_app_id as number));
-
-  const customBusinesses=await supabase.from('inventory_business_settings').select('category,public_slug').eq('applications_enabled',true);
-  const customNames=await supabase.from('item_categories').select('code,name');
   const tezukuruAvailable = activeAppIds.has(49);
   const allmightAvailable = ALLMIGHT_PUBLIC && activeAppIds.has(10);
 
@@ -32,6 +33,7 @@ export default async function ApplyTopPage() {
         </div>
         <Link
           href="/admin/requests"
+          prefetch={false}
           className="shrink-0 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50"
         >
           管理者画面
@@ -39,9 +41,37 @@ export default async function ApplyTopPage() {
       </div>
 
       <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:gap-6">
-        <BusinessCard available={allmightAvailable} href="/apply/allmight" logoSrc="/images/allmight-logo.png" alt="オールマイト" description="アミューズメント機器" />
-        <BusinessCard available={tezukuruAvailable} href="/apply/tezukuru" logoSrc="/images/tezukuru-logo.png" alt="てずくーる!!" description="ワークショップ" />
-        {(customBusinesses.data??[]).sort((a,b)=>Number(b.public_slug==='ryogames')-Number(a.public_slug==='ryogames')||a.public_slug.localeCompare(b.public_slug)).map(b=><BusinessCard key={b.category} available href={`/apply/${b.public_slug}`} logoSrc={b.public_slug==='ryogames'?'/images/ryogames-logo.png':undefined} alt={customNames.data?.find(c=>c.code===b.category)?.name??b.public_slug} description={b.public_slug==='ryogames'?'店頭デジタルコンテンツ':'コンテンツレンタル'} darkLogo={b.public_slug==='ryogames'}/>)}
+        <BusinessCard
+          available={allmightAvailable}
+          href="/apply/allmight"
+          logoSrc="/images/allmight-logo.png"
+          alt="オールマイト"
+          description="アミューズメント機器"
+        />
+        <BusinessCard
+          available={tezukuruAvailable}
+          href="/apply/tezukuru"
+          logoSrc="/images/tezukuru-logo.png"
+          alt="てずくーる!!"
+          description="ワークショップ"
+        />
+        {(customBusinesses.data ?? [])
+          .sort(
+            (a, b) =>
+              Number(b.public_slug === "ryogames") - Number(a.public_slug === "ryogames") ||
+              a.public_slug.localeCompare(b.public_slug),
+          )
+          .map((b) => (
+            <BusinessCard
+              key={b.category}
+              available
+              href={`/apply/${b.public_slug}`}
+              logoSrc={b.public_slug === "ryogames" ? "/images/ryogames-logo.png" : undefined}
+              alt={customNames.data?.find((c) => c.code === b.category)?.name ?? b.public_slug}
+              description={b.public_slug === "ryogames" ? "店頭デジタルコンテンツ" : "コンテンツレンタル"}
+              darkLogo={b.public_slug === "ryogames"}
+            />
+          ))}
       </div>
     </main>
   );
@@ -53,19 +83,33 @@ function BusinessCard({
   logoSrc,
   alt,
   description,
-  darkLogo=false,
+  darkLogo = false,
 }: {
   available: boolean;
   href: string;
   logoSrc?: string;
   alt: string;
   description: string;
-  darkLogo?:boolean;
+  darkLogo?: boolean;
 }) {
   const inner = (
     <>
-      <div className={`flex h-40 w-full items-center justify-center overflow-hidden rounded-xl lg:h-48 ${darkLogo?'bg-[#23282b]':'bg-white'}`}>
-        {logoSrc?<img src={logoSrc} alt={alt} className={darkLogo?'h-full w-full object-cover object-[50%_60%]':'max-h-32 max-w-full object-contain lg:max-h-40'}/>:<h2 className="text-2xl font-bold tracking-tight text-indigo-800">{alt}</h2>}
+      <div
+        className={`flex h-40 w-full items-center justify-center overflow-hidden rounded-xl lg:h-48 ${darkLogo ? "bg-[#23282b]" : "bg-white"}`}
+      >
+        {logoSrc ? (
+          <img
+            src={logoSrc}
+            alt={alt}
+            className={
+              darkLogo
+                ? "h-full w-full object-cover object-[50%_60%]"
+                : "max-h-32 max-w-full object-contain lg:max-h-40"
+            }
+          />
+        ) : (
+          <h2 className="text-2xl font-bold tracking-tight text-indigo-800">{alt}</h2>
+        )}
       </div>
       <div className="mt-4 text-sm font-medium text-gray-700">{description}</div>
       <div className="mt-4">
