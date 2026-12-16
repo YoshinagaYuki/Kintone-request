@@ -75,7 +75,22 @@ export function projectCase(row: DspSource, settings: DspSettings) {
 }
 
 export async function listDspCases(db: ServiceDb, settings: DspSettings): Promise<DspList> {
-  const rows: DspCase[] = [];
+  const { rows, conflicts } = await mapDspSources(db, (source) => projectCase(source, settings));
+  return {
+    rows,
+    conflicts,
+    auto: { delivery: settings.delivery_auto, pickup: settings.pickup_auto },
+    updated: new Date().toISOString(),
+  };
+}
+
+// Both master and external screens must agree on active, unambiguous shipments.
+// Only the dedicated projection for each screen leaves the server.
+export async function mapDspSources<T extends Pick<DspCase, "id">>(
+  db: ServiceDb,
+  project: (row: DspSource) => T | null,
+) {
+  const rows: T[] = [];
   const seen = new Set<string>(),
     conflicts = new Set<string>();
   const size = 500;
@@ -93,7 +108,7 @@ export async function listDspCases(db: ServiceDb, settings: DspSettings): Promis
       const id = source.business + "." + source.management_no;
       if (seen.has(id)) conflicts.add(id);
       seen.add(id);
-      const row = projectCase(source, settings);
+      const row = project(source);
       if (row) rows.push(row);
     }
     if (result.data.length < size) break;
@@ -102,8 +117,6 @@ export async function listDspCases(db: ServiceDb, settings: DspSettings): Promis
   return {
     rows: conflicts.size ? rows.filter((r) => !conflicts.has(r.id)) : rows,
     conflicts: conflicts.size,
-    auto: { delivery: settings.delivery_auto, pickup: settings.pickup_auto },
-    updated: new Date().toISOString(),
   };
 }
 export async function dspBody(req: Request, limit = 4096) {

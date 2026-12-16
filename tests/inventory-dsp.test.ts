@@ -13,6 +13,8 @@ import {
   normalized,
 } from "../lib/dsp/shared";
 import { dspCsv } from "../lib/dsp/csv";
+import { reviewContacts } from "../lib/dsp/contact-review";
+import { reviewWindow } from "../lib/dsp/review-window";
 import { combineDeliveryTracking, withDspTracking } from "../lib/dsp/tracking";
 import {
   DEFAULT_TEMPLATES,
@@ -425,4 +427,54 @@ test("DSP: initial import fills only empty legs without exposing non-numbers or 
   const bad = { ...warehouse, pickup: { ...pickup, number: "社内のみ" } };
   assert.equal(missingWarehouseNumbers(undefined, bad)?.pickup.number, "");
   assert.equal(example({ cached: bad }).pickup?.number, "");
+});
+
+test("DSP: master review uses mail eligibility and never returns actual contacts", () => {
+  const active = reviewContacts(source)!;
+  assert.equal(active.mail, "ready");
+  assert.equal(active.requestId, "private");
+  assert.doesNotMatch(
+    JSON.stringify(active),
+    /東京店|東京都港区|搬入口|受取担当|000-0000|example\.net|社内メモ/,
+  );
+  const broken = reviewContacts({
+    ...source,
+    data: { ...source.data, cc: "invalid", 集荷連絡先: "", 配送住所: "" },
+  })!;
+  assert.equal(broken.mail, "invalid");
+  const future = reviewWindow([broken], "2026-12-25", false);
+  assert.deepEqual([future.total, future.missing, future.incomplete], [1, 1, 1]);
+  assert.deepEqual(future.issues[0].legs, [{ kind: "pickup", dates: ["2026-12-25"], missing: "電話番号" }]);
+  assert.equal(reviewWindow([broken], "2026-12-26", false).total, 0);
+  assert.equal(reviewWindow([broken], "2026-12-26", true).issues[0].legs.length, 2);
+  assert.equal(reviewContacts({ ...source, no_delivery: true, no_pickup: true }), null);
+});
+test("DSP: local contact review treats pickup-only cases independently and never falls back to applicant", () => {
+  const data = {
+    items: [{ name: "テスト", quantity: 1 }],
+    pickup_date: "2026-12-20",
+    pickup_address: "住所",
+    pickup_phone: "000",
+    pickup_recipient: "担当",
+    to: "native@example.net",
+    slip_cc: "cc@example.net",
+    applicant_email: "fallback@example.net",
+  };
+  const input: DspSource = {
+    ...source,
+    business: "ryogames",
+    case_key: "local:example",
+    no_delivery: true,
+    data,
+  };
+  const item = reviewContacts(input)!;
+  assert.equal(item.requestId, "local-example");
+  assert.equal(item.mail, "missing");
+  assert.equal(item.legs.length, 1);
+  assert.equal(item.legs[0].missing, "");
+  assert.doesNotMatch(JSON.stringify(item), /@/);
+  const good = reviewContacts({ ...input, data: { ...data, slip_to: "destination@example.net" } })!;
+  assert.equal(good.mail, "ready");
+  assert.equal(reviewWindow([good], "2026-12-20", false).issues.length, 0);
+  assert.equal(reviewWindow([good, item], "2026-12-20", false).missing, 1);
 });

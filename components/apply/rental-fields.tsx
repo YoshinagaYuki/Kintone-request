@@ -212,7 +212,7 @@ export function RentalShippingFields(p: Props) {
           </section>
         );
       })}
-      <section className={box}>
+      <section id="tracking-contact" className={box + " scroll-mt-24"}>
         <h2 className={title}>
           伝票番号連絡先 <span className="text-xs font-normal text-gray-500">（任意）</span>
         </h2>

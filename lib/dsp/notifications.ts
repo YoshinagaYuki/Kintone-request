@@ -98,6 +98,14 @@ export function slipContacts(to: unknown, cc: unknown) {
   return { to: main.value, cc: (additional?.emails ?? []).filter((s) => !recipients.has(s.toLowerCase())) };
 }
 
+export function trackingContacts(business: DspCase["business"], data: Record<string, unknown>) {
+  const local = business === "ryogames";
+  const to = data[local ? "slip_to" : "to"];
+  const contact = slipContacts(to, data[local ? "slip_cc" : "cc"]);
+  const status = contact ? "ready" : typeof to === "string" && to.trim() ? "invalid" : "missing";
+  return { contact, status } as const;
+}
+
 export function renderDspMail(row: DspCase, kind: DspKind, template: DspTemplate) {
   const leg = row[kind];
   if (!leg?.number || !leg.carrier) throw Error("伝票番号を確認してください。");
@@ -147,8 +155,7 @@ export async function notifyClaims(
   },
 ): Promise<DspMailResult> {
   const result: DspMailResult = {};
-  const local = row.business === "ryogames";
-  const contact = slipContacts(source[local ? "slip_to" : "to"], source[local ? "slip_cc" : "cc"]);
+  const { contact } = trackingContacts(row.business, source);
   await Promise.all(
     DSP_KINDS.map(async (kind) => {
       const claim = claims[kind];

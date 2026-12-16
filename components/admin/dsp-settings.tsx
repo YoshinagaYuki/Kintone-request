@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { DspContactReview } from "./dsp-contact-review";
 import {
   DEFAULT_TEMPLATES,
   MAIL_VARIABLES,
@@ -259,6 +260,7 @@ export function DspSettingsPanel() {
         <p className="mt-2 text-sm leading-6 text-slate-600">
           配送と集荷は別々に設定できます。自動送信をオンにすると、新しい番号を保存したときに、その区分のメールだけを「伝票番号連絡先」のTo・CCに送ります。
         </p>
+        <DspContactReview />
         <fieldset disabled={busy} className="min-w-0">
           <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1.5">
             {DSP_KINDS.map((k) => (
