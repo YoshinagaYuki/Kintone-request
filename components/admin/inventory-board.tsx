@@ -21,7 +21,7 @@ const mobileQuery='(max-width: 639px), (pointer: coarse)';
 const subscribeMobile=(notify:()=>void)=>{const query=window.matchMedia(mobileQuery);query.addEventListener('change',notify);return()=>query.removeEventListener('change',notify);};
 const mobileSnapshot=()=>window.matchMedia(mobileQuery).matches;
 const DAY=46;
-function InventoryBoardContents({item,items,dates,anchor,lanes,staff,version,requests,backgroundDays,localBusiness,localEditor}:{localBusiness?:string;localEditor?:(key:string,onClose:()=>void)=>React.ReactNode;backgroundDays?:ScreenDay[];item:CapacityItem;items:CapacityItem[];dates:string[];anchor:string;lanes:BoardLane[];staff:{id:string;name:string}[];version:number;requests:InventoryRecord[]}){
+function InventoryBoardContents({initialTarget,item,items,dates,anchor,lanes,staff,version,requests,backgroundDays,localBusiness,localEditor}:{initialTarget?:InventoryRecord;localBusiness?:string;localEditor?:(key:string,onClose:()=>void)=>React.ReactNode;backgroundDays?:ScreenDay[];item:CapacityItem;items:CapacityItem[];dates:string[];anchor:string;lanes:BoardLane[];staff:{id:string;name:string}[];version:number;requests:InventoryRecord[]}){
  const mobile=useSyncExternalStore(subscribeMobile,mobileSnapshot,()=>false);
  const [zoom,setZoom]=useState(100),[zoomInput,setZoomInput]=useState("100");const scale=zoom/100;const previousView=useRef({anchor:"",scale});const viewNode=useRef<HTMLDivElement|null>(null);const zoomRef=useRef(zoom);zoomRef.current=zoom;const pinchView=useRef<{left:number;top:number}|null>(null);
  function changeZoom(value:number){const next=Math.max(50,Math.min(150,Math.round(value)));setZoom(next);setZoomInput(String(next));}
@@ -88,6 +88,20 @@ function InventoryBoardContents({item,items,dates,anchor,lanes,staff,version,req
  const indexOfDate=useMemo(()=>new Map(dates.map((date,i)=>[date,i])),[dates]);
  const open=useCallback((date:string,booking?:BoardBooking,number:number|null=null,status:'hold'|'registered'='hold',itemId?:string)=>{setSelection({date,booking,number,version,status,itemId});setError("");},[version]);
  const clickBooking=useCallback((date:string,b?:BoardBooking,n:number|null=null,laneItem?:string)=>{if(b?.unitSwitches?.length||b?.sourceUnitSwitches?.length)b=requests.find(r=>r.booking.key===b?.key)?.booking??b;setPreview(null);open(date,b,n,'hold',boardSelectionItem(item.id,requests,b,laneItem));},[requests,item.id,open]);
+ // A request link opens exactly once, even after a refresh or a product switch.
+ useEffect(()=>{
+  if(!initialTarget)return;
+  const url=new URL(window.location.href);
+  const id=url.searchParams.get("booking");
+  const b=initialTarget.booking;
+  if(!id||b.key?.split(":")[1]!==id)return;
+  url.searchParams.delete("booking");
+  url.searchParams.set("product",item.id);
+  url.searchParams.delete("end");
+  url.searchParams.set("start",anchor);
+  window.history.replaceState(null,"",url);
+  clickBooking(b.start,b,b.unitNumber??null,initialTarget.itemId);
+ },[initialTarget,item.id,clickBooking,anchor]);
  const extensionCases=useMemo(()=>[...new Map(requests.filter(r=>!r.deleted&&(r.itemId===item.id||lanes.some(l=>l.item?.id===r.itemId))&&r.booking.status!=='blocked'&&r.booking.extensionPossible).sort((a,b)=>a.booking.end.localeCompare(b.booking.end)).map(r=>[r.booking.managementNo,r.booking])).values()],[requests,item.id,lanes]);
  const searchable=useMemo(()=>{const ids=new Set(items.map(i=>i.id));return requests.filter(r=>ids.has(r.itemId));},[items,requests]);
  return <>

@@ -5,14 +5,19 @@ import{InventorySyncStatus}from'./inventory-sync-status';
 import{supportsScreen,screenUsage,screenDays,currentStockRows}from'@/lib/inventory/shared-screen';
 import{InventoryProductTabs}from'./inventory-product-tabs';import {InventoryDeleted} from './inventory-deleted';
 import type{InventoryModel}from'@/lib/inventory/model';import{stockOn}from'@/lib/inventory/board';import{InventoryBoard}from'./inventory-board';import{InventoryControls}from'./inventory-controls';
+import {bookingDestination,destinationRange} from "@/lib/inventory/booking-destination";
 import {InventoryToolbar} from './inventory-toolbar';
 import type {ReactNode} from 'react';
-export function InventoryWorkspace({model,start,end,dates,product,period,customEnd,today,business,businessName,localEditor}:{
- model:InventoryModel;start:string;end:string;dates:string[];product?:string;period:string;customEnd?:string;
+export function InventoryWorkspace({model,product,booking,today,business,businessName,localEditor,...range}:{
+ model:InventoryModel;start:string;end:string;dates:string[];product?:string;booking?:string;period:string;customEnd?:string;
  today:string;business:string;businessName:string;localEditor?:(key:string,onClose:()=>void)=>ReactNode;
 }){
- const[activeProduct,setActiveProduct]=useState(product);
- useEffect(()=>setActiveProduct(product),[product,start,end]);
+ const target=useMemo(()=>bookingDestination(model.records,booking,!!localEditor),[model.records,booking,localEditor]);
+ const focus=useMemo(()=>destinationRange(target,range.period,today),[target,range.period,today]);
+ const {start,end,dates,period,customEnd}=focus??range;
+ const initialProduct=target?.itemId??product;
+ const[activeProduct,setActiveProduct]=useState(initialProduct);
+ useEffect(()=>setActiveProduct(initialProduct),[initialProduct,start,end,booking]);
  useEffect(()=>{const back=()=>setActiveProduct(new URL(window.location.href).searchParams.get('product')??undefined);window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[]);
  const screen=model.accessories?.find(i=>i.inventory_role==='background_screen');
  const sharedBackgroundDays=useMemo(()=>model.items.some(i=>supportsScreen(i.name))?screenDays(screen,model.records,dates):undefined,[screen,model.records,model.items,dates]);
@@ -23,7 +28,7 @@ export function InventoryWorkspace({model,start,end,dates,product,period,customE
   try{return {bookings,lanes:groupedInventoryLanes(members,dates,model.records),problem:''};}
   catch(e){return {bookings,lanes:[],problem:e instanceof Error?e.message:'在庫表を表示できませんでした。'};}
  },[members,dates,model.records]);
- const toolbar=<InventoryToolbar business={business} businessName={businessName} today={today} start={start} period={period} customEnd={customEnd} product={product} model={model} localEditor={localEditor}/>;
+ const toolbar=<InventoryToolbar business={business} businessName={businessName} today={today} start={start} period={period} customEnd={customEnd} product={activeProduct} model={model} localEditor={localEditor}/>;
  if(!selected)return <>{toolbar}<p>商品マスタに在庫商品を登録してください。</p></>;
  if(problem)return <>{toolbar}<p role="alert">{problem}</p></>;
  const wrapping=members.find(i=>i.id!==selected.id),wrappingStock=wrapping?stockOn(wrapping,start):null;
@@ -39,7 +44,8 @@ export function InventoryWorkspace({model,start,end,dates,product,period,customE
  {supportsScreen(selected.name)&&<p className="inventory-screen-summary mb-3 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">背景スクリーン（大小共通）：保有 {(screen?stockOn(screen,start)?.total:undefined)??'未設定'}枚 ／ 開始日の確保 {screenUsage(model.records,start)}枚。<span className="hidden sm:inline">貸出する予定で数量を指定してください。</span></p>}
  {supportsScreen(selected.name)&&screenOver.length>0&&<p role="alert" className="mb-3 rounded-lg bg-rose-50 p-3 text-xs text-rose-800">背景スクリーンが共通在庫を超える日があります（{screenOver[0].date}ほか）。保有数・貸出予定を確認してください。</p>}
  {selected.is_active===false&&<p className="my-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">削除済みレンタル品の予定です。新しい貸出には選択できません。編集する場合はレンタル品マスタから復元してください。</p>}
- <InventoryBoard localBusiness={localEditor?business:undefined} localEditor={localEditor} key={selected.id} item={selected} items={model.items} dates={dates} anchor={start} lanes={lanes} staff={model.staff} version={model.version} requests={model.allRecords} backgroundDays={backgroundDays}/>
+ {booking&&!target&&<p role="status" className="my-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">この申請の在庫枠は見つかりませんでした。申請詳細で貸出品と在庫の紐付けをご確認ください。</p>}
+ <InventoryBoard initialTarget={target&&members.some(i=>i.id===target.itemId)?target:undefined} localBusiness={localEditor?business:undefined} localEditor={localEditor} key={selected.id} item={selected} items={model.items} dates={dates} anchor={start} lanes={lanes} staff={model.staff} version={model.version} requests={model.allRecords} backgroundDays={backgroundDays}/>
  <InventoryDeleted version={model.version} records={model.allRecords.filter(r=>r.deleted&&members.some(i=>i.id===r.itemId)&&r.booking.from<=end&&r.booking.to>=start&&!r.booking.awaitingRequestId)}/>
  <details className="my-3 rounded-xl border bg-white p-3">
   <summary className="cursor-pointer text-xs text-slate-600">商品マスタ・関連資料</summary>

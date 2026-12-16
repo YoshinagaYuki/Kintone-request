@@ -21,7 +21,9 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {RegisteredDspHandover} from "@/components/admin/dsp-handover";
 import { getCurrentAdmin, isMaster, isActiveAdmin } from "@/lib/admin-users";
-import { StatusBadge } from "@/components/admin/status-badge";
+import { RegistrationCard, RequestHeading } from "@/components/admin/request-heading";
+import { bookingLink } from "@/lib/inventory/booking-destination";
+import { InventoryShipmentTracking } from "@/components/admin/inventory-shipment-tracking";
 import { ApproveActions } from "@/components/admin/approve-actions";
 import { ArrangementEditor } from "@/components/admin/arrangement-editor";
 import { RestoreButton } from "@/components/admin/restore-button";
@@ -381,30 +383,14 @@ export default async function RequestDetailPage({
 
   return (
     <main className="request-detail mx-auto w-full max-w-4xl px-4 py-8 sm:py-10">
-      <Link
-        href="/admin/requests"
-        className="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline"
-      >
-        ← 申請一覧へ戻る
-      </Link>
-
-      <InventoryCopyPanel requestId={request.id} shippingIssues={copyShippingIssues}/><InventorySyncStatus jobs={inventoryJobs.data??[]}/>
-      {/* ヘッダー */}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold sm:text-2xl">
-          申請詳細({request.form_types?.name ?? "-"})
-        </h1>
-        <StatusBadge status={request.status} />
-        {/* 申請内容を編集(未承認かつ kintone未登録・未削除のときのみ) */}
-        {((request.status === "pending" && !request.kintone_record_id && !hasExtension)||(request.status === "registered"&&!!request.kintone_record_id&&[10,49].includes(request.form_types?.kintone_app_id??0))) && !isDeleted && (
-          <Link
-            href={`/admin/requests/${request.id}/edit`}
-            className="ml-auto rounded-md border border-blue-300 bg-white px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"
-          >
-            申請内容を編集
-          </Link>
-        )}
-      </div>
+      <RequestHeading brand={request.form_types?.name ?? "-"} status={request.status}
+        editHref={canManage && !isDeleted && !isProcessing &&
+          ((request.status==="pending" && !request.kintone_record_id && !hasExtension) ||
+            (request.status==="registered" && !!request.kintone_record_id && isShippingBusiness))
+          ? `/admin/requests/${request.id}/edit` : undefined}
+      />
+      <InventoryCopyPanel requestId={request.id} shippingIssues={copyShippingIssues}/>
+      <InventorySyncStatus jobs={inventoryJobs.data??[]}/>
 
       {!isDeleted&&['pending','registered'].includes(request.status)&&[10,49].includes(request.form_types?.kintone_app_id??0)&&<details className="mt-4 rounded-xl border border-indigo-200 bg-white p-3"><summary className="cursor-pointer text-sm font-semibold text-indigo-900">請求月ごとの管理番号・売上</summary><div className="mt-3"><MonthlyBillingManager requestId={request.id}/></div></details>}
       {/* 削除済み(ゴミ箱)バナー + 復元 */}
@@ -451,40 +437,14 @@ export default async function RequestDetailPage({
       <InventoryNumberChanges value={request.parsed_data?._inventory_confirmation_number_changes}/>
       {!isDeleted&&request.status==='pending'&&<StaffReviewPanel requestId={id} state={request.staff_review_state} revision={request.staff_review_revision} staffName={request.company_staff_name_input??undefined} reason={reviewRow.data?.reason} error={request.staff_review_state==='returned'?reviewRow.data?.requester_mail_error:reviewRow.data?.reviewer_mail_error}/>}
 
-      {/* 登録完了の成功メッセージ(ページ再読み込み後も登録済みなら表示・自動消去しない) */}
-      {request.status === "registered" && (
-        <div className="request-detail-success mt-5 rounded-lg border-2 border-green-400 bg-green-50 p-5 shadow-sm">
-          <p className="text-lg font-bold text-green-800">✅ 登録が完了しました</p>
-          <p className="mt-1 text-sm text-green-900">
-            kintoneへの登録と配送管理連携が正常に完了しました。
-          </p>
-          <dl className="mt-3 space-y-1 text-sm text-green-900">
-            <div className="flex gap-2">
-              <dt className="w-40 shrink-0 text-green-700">管理番号</dt>
-              <dd className="font-mono font-bold">{request.management_no ?? "未採番"}</dd>
-            </div>
-            <div className="flex gap-2">
-              <dt className="w-40 shrink-0 text-green-700">kintoneレコードID</dt>
-              <dd className="font-mono font-bold">{request.kintone_record_id ?? "-"}</dd>
-            </div>
-            <div className="flex gap-2">
-              <dt className="w-40 shrink-0 text-green-700">配送管理連携</dt>
-              <dd className="font-bold">{shippingSynced ? "完了" : "未完了"}</dd>
-            </div>
-          </dl>
-          {notifyResults.length > 0 && (
-            <dl className="mt-3 space-y-1 border-t border-green-200 pt-3 text-sm text-green-900">
-              {notifyResults.map((n) => (
-                <div key={n.channel} className="flex gap-2">
-                  <dt className="w-40 shrink-0 text-green-700">{n.channel}</dt>
-                  <dd className={n.ok ? "font-bold" : "font-bold text-red-700"}>
-                    {n.ok ? "成功" : `失敗${n.error ? `(${n.error})` : ""}`}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </div>
+      {request.status==="registered" && !isDeleted && (
+        <RegistrationCard
+          number={request.management_no}
+          recordId={request.kintone_record_id}
+          schedule={isShippingBusiness ? bookingLink(itemCategory,request.id,approvalShipping?.dates.from) : undefined}
+          synced={isShippingBusiness ? shippingSynced : undefined}
+          results={notifyResults}
+        />
       )}
 
       {/* 登録失敗(赤色。再試行はこの下の操作ボタンから) */}
@@ -712,7 +672,10 @@ export default async function RequestDetailPage({
       </SectionCard>
 
       {canShare && !isDeleted && !isProcessing && request.status==="registered" &&
-        <RegisteredDspHandover key={id} requestId={id} message={dspRow?.data?.message} />}
+        <div className="mt-5 space-y-4">
+          <RegisteredDspHandover key={id} requestId={id} message={dspRow?.data?.message} />
+          {request.management_no && <InventoryShipmentTracking bookingKey={`request:${id}:0`}/>}
+        </div>}
       {isAllmight && <InventoryExtensionPanel request={request} canManage={canManage} />}
       {/* 手配種別(オールマイト=App10のみ。配送/集荷を独立編集。てずくーるでは非表示) */}
       {isAllmight && <InventoryImportLinks requestId={request.id}/>}
@@ -797,7 +760,7 @@ export default async function RequestDetailPage({
         <details className="mt-5 rounded-xl border border-slate-200 bg-white p-4" open={!preview.ok}><summary className="cursor-pointer text-sm font-semibold text-slate-700">Kintoneへ転記される内容を確認する</summary><SectionCard
           title={`kintone登録予定データ(AppID: ${request.form_types?.kintone_app_id})`}
         >
-          {request.status==='pending'&&!request.kintone_record_id&&!isDeleted&&!hasExtension&&<div className="flex items-center justify-between gap-3 border-b bg-slate-50 px-4 py-3"><p className="text-xs text-slate-600">修正内容は保存後、この登録予定データに反映されます。</p><Link href={`/admin/requests/${request.id}/edit`} className="shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">入力内容を編集</Link></div>}
+          {canManage&&!isProcessing&&request.status==='pending'&&!request.kintone_record_id&&!isDeleted&&!hasExtension&&<div className="flex items-center justify-between gap-3 border-b bg-slate-50 px-4 py-3"><p className="text-xs text-slate-600">修正内容は保存後、この登録予定データに反映されます。</p><Link href={`/admin/requests/${request.id}/edit`} className="shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">入力内容を編集</Link></div>}
           {preview.ok ? (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

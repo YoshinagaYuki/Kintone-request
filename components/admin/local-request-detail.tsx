@@ -6,7 +6,8 @@ import { localRequestKey } from "@/lib/rental-requests";
 import { canManageCategory } from "@/lib/inventory/local-access";
 import { bookingLines } from "@/lib/inventory/local-equipment";
 import type { LocalBooking } from "@/lib/inventory/custom-category";
-import { StatusBadge } from "./status-badge";
+import { RegistrationCard, RequestHeading } from "./request-heading";
+import { bookingLink } from "@/lib/inventory/booking-destination";
 import { LocalDspHandover } from "./dsp-handover";
 import { LocalApplicationActions } from "./local-application-actions";
 import { LocalShippingRetry } from "./local-shipping-retry";
@@ -118,44 +119,28 @@ export async function LocalRequestDetail({
       </main>
     );
   }
-  const schedule = `/admin/inventory/${row.category}?product=${bookingLines(b)[0]?.item_id ?? b.item_id}&start=${b.delivery_date ?? b.start_date}&booking=${b.id}`;
+  const schedule = bookingLink(row.category, b.id, b.delivery_date ?? b.start_date);
   const d = b.details;
   const price = (v: number | null | undefined) => (v == null ? "未設定" : v.toLocaleString("ja-JP") + "円");
   return (
     <main className="request-detail mx-auto w-full max-w-4xl px-4 py-8 sm:py-10">
-      <Link
-        href="/admin/requests"
-        className="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline"
-      >
-        ← 申請一覧へ戻る
-      </Link>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold sm:text-2xl">申請詳細({row.form_type_name})</h1>
-        <StatusBadge status={status} />
-        {canEdit && (
-          <Link
-            href={detail + "/edit"}
-            className="ml-auto rounded-md border border-blue-300 bg-white px-3 py-1.5 text-sm font-medium text-blue-700"
-          >
-            申請内容を編集
-          </Link>
-        )}
-      </div>
+      <RequestHeading
+        brand={row.form_type_name}
+        status={status}
+        editHref={canEdit ? detail + "/edit" : undefined}
+      />
       {row.deleted_at ? (
         <div className="mt-4 flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           この申請はゴミ箱にあります。{canManage && <RestoreButton requestId={requestKey} />}
         </div>
       ) : status === "registered" ? (
-        <div className="request-detail-success mt-5 flex flex-wrap items-center gap-4 rounded-lg border-2 border-green-400 bg-green-50 p-5 shadow-sm">
-          <strong>管理番号　{row.management_no || "未採番"}</strong>
-          <Link
-            href={schedule}
-            className="rounded-lg border bg-white px-4 py-2 text-sm font-semibold text-indigo-700"
-          >
-            在庫管理表を開く
-          </Link>
+        <RegistrationCard
+          number={row.management_no}
+          schedule={schedule}
+          synced={job?.data?.status === "succeeded"}
+        >
           {job?.data?.status === "failed" && canManage && <LocalShippingRetry id={b.id} />}
-        </div>
+        </RegistrationCard>
       ) : null}
       <Section
         title="入力者情報"
@@ -222,7 +207,7 @@ export async function LocalRequestDetail({
       {!row.deleted_at && status === "registered" && (
         <div className="mt-5 space-y-4">
           {canManage && <LocalDspHandover id={b.id} />}
-          <InventoryShipmentTracking bookingKey={`local:${b.id}`} />
+          {canManage && row.management_no && <InventoryShipmentTracking bookingKey={`local:${b.id}`} />}
         </div>
       )}
       {canEdit && status === "pending" && (

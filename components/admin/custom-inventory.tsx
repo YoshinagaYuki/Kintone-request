@@ -59,8 +59,7 @@ export function CustomInventory({
 }: Props) {
   const router = useRouter(),
     dialog = useRef<HTMLDialogElement>(null);
-  const [selected, setSelected] = useState("");
-  const [mode, setMode] = useState<"edit" | "application" | "reserve" | null>(null);
+  const [mode, setMode] = useState<"application" | "reserve" | null>(null);
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
   const range = useMemo(() => inventoryRange(initial, today), [initial, today]);
   const byId = useMemo(() => new Map(bookings.map((b) => [b.id, b])), [bookings]);
@@ -73,14 +72,15 @@ export function CustomInventory({
       schedule: plans.filter((p) => p.item_id === i.id),
     }));
     const records = withHoldDeadlines(localBoardRecords(bookings, staff, shippingJobs, memos), deadlines);
-    return { items: capacityItems, staff, records:records.filter(r=>!r.deleted), allRecords: records, version };
+    return {
+      items: capacityItems,
+      staff,
+      records: records.filter((r) => !r.deleted),
+      allRecords: records,
+      version,
+    };
   }, [items, category, stocks, plans, bookings, staff, shippingJobs, memos, deadlines, version]);
 
-  const edit = useCallback((key: string) => {
-    setSelected(key);
-    setMode("edit");
-    dialog.current?.showModal();
-  }, []);
   const localEditor = useCallback(
     (key: string, onClose: () => void) => {
       const [, id, slot] = key.split(":"),
@@ -100,11 +100,10 @@ export function CustomInventory({
         />
       );
     },
-    [byId,model,staff,category],
+    [byId, model, staff, category],
   );
   function close() {
     dialog.current?.close();
-    setSelected("");
     setMode(null);
     const url = new URL(window.location.href);
     for (const key of ["application", "reserve", "booking"]) url.searchParams.delete(key);
@@ -114,12 +113,11 @@ export function CustomInventory({
     if (initial.application) {
       setMode("application");
       dialog.current?.showModal();
-    } else if (initial.booking) edit(`local:${initial.booking}:0`);
-    else if (initial.reserve === "1") {
+    } else if (initial.reserve === "1") {
       setMode("reserve");
       dialog.current?.showModal();
     }
-  }, [initial.application, initial.reserve, initial.booking, edit]);
+  }, [initial.application, initial.reserve]);
 
   if (!range)
     return (
@@ -128,8 +126,7 @@ export function CustomInventory({
         <Link href={`/admin/inventory/${category}`}>期間をリセット</Link>
       </p>
     );
-  const title =
-    mode === "edit" ? "予定の編集・番号指定" : mode === "application" ? "申請内容の確認" : "在庫確保";
+  const title = mode === "application" ? "申請内容の確認" : "在庫確保";
   return (
     <>
       <InventoryWorkspace
@@ -138,6 +135,7 @@ export function CustomInventory({
         business={category}
         businessName={businessName}
         product={initial.product}
+        booking={initial.application || initial.reserve === "1" ? undefined : initial.booking}
         {...range}
         localEditor={localEditor}
       />
@@ -168,9 +166,7 @@ export function CustomInventory({
         <div className="inventory-list-body inventory-editor-body bg-white">
           {mode && (
             <InventoryUnitOptionsProvider model={model}>
-              {mode === "edit" ? (
-                localEditor(selected, close)
-              ) : mode === "application" ? (
+              {mode === "application" ? (
                 application ? (
                   <LocalConfirmationForm
                     bookingKey={`application:${application.source_application_id}`}

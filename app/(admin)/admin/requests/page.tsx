@@ -65,7 +65,7 @@ export default async function RequestsPage({
             href="/admin/businesses/ryogames"
             className="text-sm font-medium text-indigo-700 hover:underline"
           >
-            売上・請求管理
+            ЯyoGame&apos;S 売上・請求管理
           </Link>
           <Link href="/admin/requests/trash" className="text-sm font-medium text-gray-600 hover:underline">
             🗑 ゴミ箱

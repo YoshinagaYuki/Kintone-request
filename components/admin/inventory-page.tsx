@@ -9,7 +9,7 @@ export async function InventoryPage({
   business = "allmight",
 }: {
   business?: "allmight" | "tezukuru";
-  searchParams: Promise<{ start?: string; end?: string; period?: string; product?: string }>;
+  searchParams: Promise<{ start?: string; end?: string; period?: string; product?: string; booking?: string }>;
 }) {
   const params = await searchParams;
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
@@ -41,6 +41,7 @@ export async function InventoryPage({
         business={business}
         businessName={business === "tezukuru" ? "てずくーる!!" : "オールマイト"}
         product={params.product}
+        booking={params.booking}
         {...range}
       />
     </main>
