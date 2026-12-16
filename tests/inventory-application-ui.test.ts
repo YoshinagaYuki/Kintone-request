@@ -88,3 +88,41 @@ test("staff edits retain both separate shipping dates and original rental dates 
   assert.match(html,/pickupDate[^>]*value="2027-01-08"/);
   assert.doesNotMatch(html,/(?:deliveryDate|pickupDate)[^>]*readOnly=""/);
 });
+
+test("inventory holds share final registration and return actions, with no duplicate edit fees", () => {
+  const equipment = {formTypeId:"test", productOptions:["テスト"], inventory:{...inventory,equipments:["テスト"]}};
+  const forms = [
+    React.createElement(ApplyForm,{formTypes,rentalPlans,productItems:[],minimumOrderQuantity:0,inventory}),
+    React.createElement(AllmightApplyForm,equipment),
+  ];
+  for (const form of forms) {
+    const html = render(form);
+    assert.match(html,/本登録して管理番号を発行/);
+    assert.match(html,/予定の編集に戻る/);
+    assert.match(html,/商品のお引き渡しについて/);
+    assert.doesNotMatch(html,/申請する<\/button>/);
+    assert.doesNotMatch(html,/aria-label="配送費"/);
+  }
+  const custom = render(React.createElement(AllmightApplyForm,{
+    ...equipment,mode:"edit",inventory:{...equipment.inventory,editRequest:true,backToRequest:true}
+  }));
+  assert.match(custom,/編集内容を保存/);
+  assert.match(custom,/申請詳細に戻る/);
+  assert.doesNotMatch(custom,/aria-label="配送費"|本登録して管理番号を発行/);
+});
+
+test("staff edit fields keep agreed amounts and stay out of customer forms",()=>{
+  const initialValues={approvedDeliveryFee:"234",approvedRentalFee:"12345"};
+  const tezu={formTypes,rentalPlans,productItems:[],minimumOrderQuantity:0,initialValues};
+  const equipment={formTypeId:"test",productOptions:["テスト"],initialValues};
+  const edit={mode:"edit" as const,requestId:"r"};
+  for (const form of [React.createElement(ApplyForm,{...tezu,...edit}),React.createElement(AllmightApplyForm,{...equipment,...edit})]) {
+    const html=render(form);
+    assert.match(html,/aria-label="配送費"[^>]*value="234"/);
+    assert.match(html,/aria-label="レンタル費用"[^>]*value="12345"/);
+    assert.match(html,/編集内容を保存/);
+  }
+  for (const form of [React.createElement(ApplyForm,tezu),React.createElement(AllmightApplyForm,equipment)]) {
+    assert.doesNotMatch(render(form),/aria-label="配送費"|aria-label="レンタル費用"|12345/);
+  }
+});

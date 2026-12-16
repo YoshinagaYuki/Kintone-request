@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {approvalFees,applyApprovalFees,parseFee,savedApprovalFees} from '../lib/approval-fees';
+import {approvalFees,applyApprovalFees,changedApprovalFees,parseFee,savedApprovalFees} from '../lib/approval-fees';
 import {inventoryCopyDraft} from '../lib/inventory/extensions/model';
 test('fees preserve zero, reject invalid amounts and reconcile rental plus delivery through adjustment',()=>{
  const data=approvalFees({'取次店名':'企業'}, {delivery_fee:'0',rental_fee:'12345'});const record:any={};applyApprovalFees(record,data);assert.deepEqual(record,{'配送費':{value:'0'},'調整額':{value:'-12345'}});assert.equal(data._internal_rental_fee,'12345');assert.equal(data['取次店名'],'企業');assert.equal(parseFee('', '費用'),null);
@@ -17,4 +17,18 @@ test('editing application text preserves approval-only fees and zero without cop
  assert.deepEqual(edited,{'取次店名':'新企業',_approved_delivery_fee:'0',_internal_rental_fee:'15000'});
  const record:any={};applyApprovalFees(record,edited);assert.deepEqual(record,{'配送費':{value:'0'},'調整額':{value:'-15000'}});
  assert.deepEqual(savedApprovalFees({}),{});
+});
+
+test("staff edits submit only explicit fee changes and Tezukuru sends just shipping", () => {
+  const initial = { approvedDeliveryFee: "18000", approvedRentalFee: "90000" };
+  assert.deepEqual(changedApprovalFees(initial, "18000", "90000"), {});
+  assert.deepEqual(changedApprovalFees({}, "", ""), {});
+  assert.deepEqual(changedApprovalFees(initial, "18000", ""), { rental_fee: "" });
+  const change = changedApprovalFees(initial, "0", "90000");
+  assert.deepEqual(change, { delivery_fee: "0" });
+  const saved = approvalFees({ _internal_rental_fee: initial.approvedRentalFee }, change);
+  const patch = {};
+  applyApprovalFees(patch, saved, 49);
+  assert.deepEqual(patch, { 配送費: { value: "0" } });
+  assert.equal(saved._internal_rental_fee, "90000");
 });

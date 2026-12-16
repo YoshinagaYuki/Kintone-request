@@ -241,7 +241,7 @@ export function ApproveActions({
     <div id="request-approval" className="mt-8 scroll-mt-24">
       {optionalShippingAddress&&status==='pending'&&<p className="text-sm text-slate-600">延長コピーの住所・連絡先は任意です。空欄でも本登録できます。住所がない区間は輸送日数を自動計算せず、入力済みの確保期間で登録します。</p>}
       {status==='pending'&&defaultCompanyName!==undefined&&<section className="mb-4 rounded-xl border border-teal-100 bg-teal-50/50 p-4"><label className="text-sm font-semibold text-slate-800">企業名<input aria-label="承認する企業名" maxLength={200} value={company} onChange={e=>setCompany(e.target.value)} className="mt-2 block min-h-11 w-full rounded-lg border bg-white px-3 text-base font-normal"/></label><p className="mt-2 text-xs leading-6 text-slate-500">ここで修正した企業名で承認し、企業別のご利用一覧へ紐付けます。未入力の案件は企業ページに表示されません。</p></section>}
-      {status==='pending'&&<><ApprovalCorrectionPicker rows={correctionRows} excluded={excludedCorrections} onExclude={setExcludedCorrections}/><ApprovalFeeFields delivery={deliveryFee} rental={rentalFee} onDelivery={setDeliveryFee} onRental={setRentalFee}/></>}
+      {status==='pending'&&<><ApprovalCorrectionPicker rows={correctionRows} excluded={excludedCorrections} onExclude={setExcludedCorrections}/><ApprovalFeeFields material={!!usesRentalPlan} delivery={deliveryFee} rental={rentalFee} onDelivery={setDeliveryFee} onRental={setRentalFee}/></>}
       {shipping&&status==='pending'&&<section className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4"><h3 className="text-sm font-semibold">承認する配送・集荷日</h3><p className="mt-2 text-xs text-slate-600">利用期間：{shipping.dates.start} 〜 {shipping.dates.end}。社内で日程を調整してから承認できます。</p><div className="mt-3 grid gap-3 sm:grid-cols-2">{(['delivery','pickup']as const).map(kind=>shipping.dates[`${kind}Required`]!==false?<label key={kind} className="text-sm">{kind==='delivery'?'配送日':'集荷日'}<input aria-label={`承認する${kind==='delivery'?'配送日':'集荷日'}`} type="date" min={kind==='pickup'?shipping.dates.end:'2000-01-01'} max={kind==='delivery'?shipping.dates.start:'2100-12-31'} value={shippingDates[kind]} disabled={submitting||done} onChange={e=>setShippingDates(p=>({...p,[kind]:e.target.value}))} className="mt-2 block min-h-11 w-full rounded-lg border bg-white px-3"/></label>:<p key={kind} className="text-sm text-slate-500">{kind==='delivery'?'配送':'集荷'}は手配不要です</p>)}</div><p className="mt-2 text-xs text-slate-500">変更した日程は、承認時に申請内容・在庫表・kintoneへ反映します。</p></section>}
       {error && (
         <div className="mb-3 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-700">
@@ -431,7 +431,7 @@ export function ApproveActions({
           disabled={submitting || done || !previewOk || unselectedContents.length > 0 || staffUnselected || billingUnselected}
           className="rounded-md bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
         >
-          {submitting ? "登録中…" : done ? "登録完了" : "承認してkintoneへ登録"}
+          {submitting ? "本登録中…" : done ? "登録完了" : "本登録して管理番号を発行"}
         </button>
       )}
 

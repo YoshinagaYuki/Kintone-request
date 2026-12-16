@@ -25,7 +25,10 @@ export async function prepareInventoryKintoneChange(db:SupabaseClient,request:an
   const merged:KintoneRecord={};for(const[k,v]of Object.entries(source.record))if(typeof v.value==='string'||v.value===null)merged[k]={value:String(v.value??'')};Object.assign(merged,patch);
   applyApprovalFees(merged,parsed,10);for(const code of ['配送費','調整額'])if(merged[code])patch[code]=merged[code];patch.external_project_id={value:`rental-management:${request.id}`};
  }
- if(app===49)applyRentalUsageDates(patch,parsed);
+ if (app === 49) {
+   applyRentalUsageDates(patch, parsed);
+   if (changed.has(DELIVERY_FEE_KEY)) applyApprovalFees(patch, parsed, 49);
+ }
  const updates:PreparedRecordUpdate[]=[];function prepare(app:number,id:string,record:Record<string,{value:unknown}>,desired:KintoneRecord){const before:KintoneRecord={},after:KintoneRecord={};for(const[k,v]of Object.entries(desired)){if(JSON.stringify(record[k]?.value??'')===JSON.stringify(v.value))continue;const old=record[k]?.value??'';if(typeof old!=='string'&&!Array.isArray(old))throw Error('更新対象のkintone項目型を確認してください');before[k]={value:old as string|string[]};after[k]=v;}if(Object.keys(after).length)updates.push({app,id,before,after});}
  prepare(app,String(request.kintone_record_id),source.record,patch);
  const shippingPatch:KintoneRecord={};for(const m of SHIPPING_FIELD_MAPPING)if(patch[m.from])shippingPatch[m.to]=patch[m.from];applyEquipmentCodes(shippingPatch);

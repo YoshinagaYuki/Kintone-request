@@ -6,7 +6,7 @@ import { localRequestKey } from "@/lib/rental-requests";
 import { canManageCategory } from "@/lib/inventory/local-access";
 import { bookingLines } from "@/lib/inventory/local-equipment";
 import type { LocalBooking } from "@/lib/inventory/custom-category";
-import { RegistrationCard, RequestHeading } from "./request-heading";
+import { RegistrationCard, RequestHeading, RequestEditHeading } from "./request-heading";
 import { bookingLink } from "@/lib/inventory/booking-destination";
 import { LocalDspHandover } from "./dsp-handover";
 import { LocalApplicationActions } from "./local-application-actions";
@@ -106,10 +106,12 @@ export async function LocalRequestDetail({
   if (mode !== "detail") {
     if (!canEdit || (mode === "approve" && status !== "pending")) redirect(detail);
     return (
-      <main className="mx-auto w-full max-w-2xl px-4 py-8">
-        <h1 className="mb-4 text-xl font-bold">
-          {mode === "approve" ? "申請内容の確認・本登録" : "申請内容を編集"}({row.form_type_name})
-        </h1>
+      <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-10">
+        <RequestEditHeading
+          brand={row.form_type_name}
+          registered={status === "registered"}
+          approving={mode === "approve"}
+        />
         <LocalRequestReview
           key={requestKey}
           requestKey={requestKey}

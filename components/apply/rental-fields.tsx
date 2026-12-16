@@ -293,3 +293,96 @@ export function useRentalDateChanges(start: Field, end: Field, delivery: Field, 
   }
   return { changeUsageDate, changeShippingDate };
 }
+
+export const MAX_CUSTOMER_REQUESTS = 2000;
+
+export function RentalFormHeader({
+  editing,
+  inventory,
+  backToRequest = false,
+  onBack,
+}: {
+  editing: boolean;
+  inventory: boolean;
+  backToRequest?: boolean;
+  onBack: () => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-blue-600 hover:underline"
+      >
+        ← {backToRequest || editing ? "申請詳細に戻る" : inventory ? "予定の編集に戻る" : "事業選択に戻る"}
+      </button>
+      {editing && (
+        <p className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+          管理者による申請内容の編集です。保存しても申請完了メール・承認完了メールは再送されません。
+        </p>
+      )}
+      {(editing || inventory) && (
+        <p className="text-xs leading-5 text-slate-600">
+          機器番号が重なる場合は、確保期間を通して空いている番号へ自動で振り替えて保存します。
+        </p>
+      )}
+    </>
+  );
+}
+
+export function RentalFormFooter({
+  fieldId,
+  value,
+  deliveryRequired,
+  editing,
+  inventory,
+  submitting,
+  disabled = false,
+}: {
+  fieldId: FieldId;
+  value: Field;
+  deliveryRequired: boolean;
+  editing: boolean;
+  inventory: boolean;
+  submitting: boolean;
+  disabled?: boolean;
+}) {
+  const [note, change] = value;
+  const labelText = editing ? "編集内容を保存" : inventory ? "本登録して管理番号を発行" : "申請する";
+  return (
+    <>
+      <div>
+        <label htmlFor={fieldId("customerRequests")} className={label}>
+          お客様からの要望 <span className="text-xs font-normal text-gray-500">（任意）</span>
+        </label>
+        <textarea
+          id={fieldId("customerRequests")}
+          value={note}
+          onChange={(e) => change(e.currentTarget.value)}
+          rows={4}
+          maxLength={MAX_CUSTOMER_REQUESTS}
+          placeholder="ご相談や、配送・集荷のご希望などがあればご記入ください。"
+          className="mt-1 w-full rounded-md border border-gray-300 bg-white p-3 text-sm focus:border-blue-500 focus:outline-none"
+        />
+        <p className="mt-1 text-right text-xs text-gray-500">
+          {note.length} / {MAX_CUSTOMER_REQUESTS}
+        </p>
+      </div>
+      {deliveryRequired && (
+        <aside className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950">
+          <p className="text-sm font-semibold">商品のお引き渡しについて</p>
+          <p className="mt-2 text-sm leading-relaxed">
+            建物の搬入ルールやイベント会場の都合により、ドライバーが到着時にお電話し、搬入口などで商品をお渡しする場合があります。連絡が取れない場合は翌日以降の再配達となることがあります。配送当日はドライバーからの着信にご対応ください。
+          </p>
+        </aside>
+      )}
+      <button
+        type="submit"
+        disabled={submitting || disabled}
+        className="min-h-12 w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+      >
+        {submitting ? (editing ? "保存中…" : inventory ? "本登録中…" : "送信中…") : labelText}
+      </button>
+    </>
+  );
+}

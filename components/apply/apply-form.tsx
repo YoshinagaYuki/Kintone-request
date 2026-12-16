@@ -3,13 +3,16 @@ import {RegisteredEditRetry} from "./registered-edit-retry";
 import {StaffNameField} from "../admin/staff-name-field";
 import {BillingPreferenceFields} from './billing-preference-fields';
 import {crossesMonth,validateBillingPreference,type BillingPart} from '@/lib/billing-preference';
+import {ApprovalFeeFields} from "../admin/approval-fee-fields";
+import {MonthlyBillingManager} from "../admin/monthly-billing-manager";
 import {useFormDraft,DraftNotice} from "@/components/drafts/form-draft";
 import {EmailRecipientFields} from "./email-recipient-fields";
 
 import {automaticShippingDay} from "@/lib/application-shipping";
-import {RentalShippingFields,UsagePeriodFields,useRentalDateChanges} from "./rental-fields";
+import {RentalShippingFields,UsagePeriodFields,useRentalDateChanges,RentalFormHeader,RentalFormFooter,MAX_CUSTOMER_REQUESTS} from "./rental-fields";
 import {eventShippingDates,kitAllowsProduct,type KitProductRule} from '@/lib/tezukuru-application';
 import {addDays,validDate} from '@/lib/inventory/gantt';
+import { changedApprovalFees } from "@/lib/approval-fees";
 import { FormErrorSummary } from "./form-error-summary";
 
 import{parseEmailRecipients}from'@/lib/email-recipients';
@@ -67,7 +70,6 @@ export type StaffOption = {
   company: string;
 };
 
-const MAX_CUSTOMER_REQUESTS = 2000;
 const BILLING_MONTHS = Array.from({ length: 12 }, (_, i) => `${i + 1}月分`);
 
 const emptyProduct = (): ProductRow => ({ name: "", quantity: "" });
@@ -82,6 +84,9 @@ export type ProductItem = {
 
 /** 編集モードの初期値(申請詳細から parsed_data + 申請者情報を詰めて渡す) */
 export type TezukuruInitialValues = {
+  monthlyBilling?: boolean;
+  approvedDeliveryFee?: string;
+  approvedRentalFee?: string;
   applicantName?: string;
   skipApplicantContact?: boolean;
   applicantPhone?: string;
@@ -185,6 +190,8 @@ export function ApplyForm({
   const [billingMonth, setBillingMonth] = useState(iv.billingMonth ?? "");
   const [billingSplit,setBillingSplit]=useState(!!iv.billingParts?.length);
   const [billingParts,setBillingParts]=useState<BillingPart[]>(iv.billingParts??[]);
+  const [approvedDeliveryFee, setApprovedDeliveryFee] = useState(iv.approvedDeliveryFee ?? "");
+  const [approvedRentalFee, setApprovedRentalFee] = useState(iv.approvedRentalFee ?? "");
   const [shippingFee, setShippingFee] = useState(iv.shippingFee ?? "");
 
   // 商品(最大10行まで追加可能)
@@ -229,6 +236,7 @@ export function ApplyForm({
   const usesRentalPlan = Boolean(selected?.has_rental_plan);
   // てずくーる限定項目(SNS宣伝)の表示判定。表示名ではなく is_tezukuru(App49)で判定
   const isTezukuru = Boolean(selected?.is_tezukuru);
+  const editFees = isTezukuru && !inventory && mode==="edit" && !!requestId;
   const lockEventDates=isTezukuru&&!inventory&&mode!=="edit";
   const [eventStart,setEventStart]=useState(iv.usageStart||automaticShippingDay(iv.deliveryDate??"",1));
   const [eventEnd,setEventEnd]=useState(iv.usageEnd||automaticShippingDay(iv.pickupDate??"",-1));
@@ -353,7 +361,6 @@ export function ApplyForm({
     const errs = validate();
     if (errs.length > 0) {
       setErrors(errs);
-      if(inventory)requestAnimationFrame(()=>document.querySelector('[data-tezukuru-errors]')?.scrollIntoView({block:"nearest",behavior:"auto"}));else window.scrollTo({ top: 0, behavior: "auto" });
       return;
     }
     setSubmitting(true);
@@ -393,6 +400,7 @@ export function ApplyForm({
     try{if(!inventory&&billingSplit&&crossesMonth((isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))))requestedBilling=validateBillingPreference(billingParts,(isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):'')));}catch(e){setErrors([e instanceof Error?e.message:'請求の分割を確認してください']);setSubmitting(false);return;}
     const payload = {
       billing_parts:requestedBilling,
+      ...(editFees && !iv.monthlyBilling && changedApprovalFees(iv, approvedDeliveryFee, approvedRentalFee)),
       form_type_id: selected.id,
       raw_text: rawText,
       structured: true,
@@ -429,7 +437,6 @@ export function ApplyForm({
         }
         if(body?.saved&&body?.job_id)setSavedEditJob(body.job_id);
         setErrors(body?.errors ?? ["保存に失敗しました。"]);
-        if(inventory)requestAnimationFrame(()=>document.querySelector('[data-tezukuru-errors]')?.scrollIntoView({block:"nearest",behavior:"auto"}));else window.scrollTo({ top: 0, behavior: "auto" });
         return;
       }
 
@@ -446,9 +453,8 @@ export function ApplyForm({
         return;
       }
       setErrors(body?.errors ?? ["送信に失敗しました。時間をおいて再度お試しください。"]);
-      if(inventory)requestAnimationFrame(()=>document.querySelector('[data-tezukuru-errors]')?.scrollIntoView({block:"nearest",behavior:"auto"}));else window.scrollTo({ top: 0, behavior: "auto" });
     } catch(e) {
-      if(inventory&&e instanceof Error){setErrors([e.message]);requestAnimationFrame(()=>document.querySelector('[data-tezukuru-errors]')?.scrollIntoView({block:"nearest",behavior:"auto"}));}else setErrors(["通信エラーが発生しました。時間をおいて再度お試しください。"]);
+      if(inventory&&e instanceof Error){setErrors([e.message]);}else setErrors(["通信エラーが発生しました。時間をおいて再度お試しください。"]);
     } finally {
       setSubmitting(false);
     }
@@ -470,6 +476,10 @@ export function ApplyForm({
   /** 事業選択へ戻る。入力があれば確認してからブラウザ履歴に依存せず遷移 */
   function handleBack() {
     if (submitting) return;
+    if (inventory) {
+      if (window.confirm("入力内容は保存されません。予定の編集に戻りますか？")) inventory.onBack();
+      return;
+    }
     if (mode === "edit") {
       if (!window.confirm("編集内容は保存されません。申請詳細に戻りますか?")) return;
       router.push(`/admin/requests/${requestId}`);
@@ -487,24 +497,14 @@ export function ApplyForm({
   const req = <span className="text-red-600">*</span>;
   const filledProductCount = validProducts(products).length;
 
-  const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{billingSplit,billingParts,externalStaff,skipApplicantContact,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
+  const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,skipApplicantContact,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
     <form onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/>
-      <button
-        type="button"
-        onClick={inventory?inventory.onBack:handleBack}
-        className="inline-flex items-center gap-1 text-sm font-medium text-blue-600 hover:underline"
-      >
-        ← {inventory?"仮押さえの編集に戻る":mode === "edit" ? "申請詳細に戻る" : "事業選択に戻る"}
-      </button>
-      {mode === "edit" && (
-        <p className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
-          管理者による申請内容の編集です。保存しても申請完了メール・承認完了メールは再送されません。
-        </p>
-      )}
-
-
+    <fieldset disabled={submitting||!!savedEditJob} className="min-w-0 space-y-6">
+      {editFees && (iv.monthlyBilling && requestId ? <MonthlyBillingManager requestId={requestId} /> :
+        <ApprovalFeeFields material delivery={approvedDeliveryFee} rental={approvedRentalFee} onDelivery={setApprovedDeliveryFee} onRental={setApprovedRentalFee} />)}
+      <RentalFormHeader editing={mode==="edit"} inventory={!!inventory} onBack={handleBack}/>
       {errors.length > 0 && <FormErrorSummary errors={errors} targets={{
         "入力者氏名": fieldId("applicantName"),
         "入力者電話番号": fieldId("applicantPhone"),
@@ -776,34 +776,9 @@ export function ApplyForm({
         </>
       )}
 
-      {/* お客様からの要望(任意) */}
-      <div>
-        <label htmlFor={fieldId("customerRequests")} className={labelClass}>
-          お客様からの要望{" "}
-          <span className="text-xs font-normal text-gray-500">(任意)</span>
-        </label>
-        <textarea
-          id={fieldId("customerRequests")} value={customerRequests}
-          onChange={(e) => setCustomerRequests(e.target.value)}
-          rows={4}
-          maxLength={MAX_CUSTOMER_REQUESTS}
-          placeholder="イベント内容に関するご相談、その他の連絡事項をご入力ください。"
-          className="mt-1 w-full rounded-md border border-gray-300 bg-white p-3 text-sm focus:border-blue-500 focus:outline-none"
-        />
-        <p className="mt-1 text-right text-xs text-gray-400">
-          {customerRequests.length} / {MAX_CUSTOMER_REQUESTS}
-        </p>
-      </div>
-
-      <button
-        type="submit"
-        disabled={submitting || !selected}
-        className="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
-      >
-        {submitting
-          ? (mode === "edit" ? "保存中..." : "送信中...")
-          : (mode === "edit" ? "編集内容を保存" : "申請する")}
-      </button>
-    </form>
+      <RentalFormFooter fieldId={fieldId} value={[customerRequests,setCustomerRequests]}
+        deliveryRequired={deliveryRequired} editing={mode==="edit"} inventory={!!inventory}
+        submitting={submitting} disabled={!selected}/>
+    </fieldset></form>
   );
 }

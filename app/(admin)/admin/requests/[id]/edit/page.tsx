@@ -5,6 +5,7 @@ import{savedRentalItems}from'@/lib/inventory/rental-items';
 import{tezukuruKitNames}from'@/lib/inventory/business';
 import{matchCapacityItem}from'@/lib/inventory/availability';
 import Link from "next/link";
+import { RequestEditHeading } from "@/components/admin/request-heading";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -32,8 +33,8 @@ import {
 export const dynamic = "force-dynamic";
 
 /**
- * 管理者による申請内容の編集ページ(承認前のみ)。
- * ・未承認(pending)かつ kintone未登録の申請だけ編集可能。
+ * 管理者による申請内容の編集ページ。
+ * ・未承認の申請と本登録済みの申請が編集対象。
  * ・事業(App49/App10)に応じて既存の申請フォームを「編集モード」で表示し、
  *   既存の parsed_data / 申請者情報を初期値として詰める。
  * ・保存は各フォームが PATCH /api/admin/requests/[id]/edit を呼ぶ(サーバー側で再検証)。
@@ -90,30 +91,18 @@ export default async function RequestEditPage({
     canEdit = !!biz;
   }
 
-  const header = (
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <h1 className="text-xl font-bold sm:text-2xl">申請内容を編集({ft.name})</h1>
-        <p className="mt-2 text-sm leading-relaxed text-gray-600">
-          {registered?"本登録済みの内容を修正します。保存すると同じ管理番号のkintone・配送管理・在庫表へ反映します。メールや通知は再送しません。":"承認前の申請内容を修正します。保存するとkintone登録予定データに反映されます。"}
-        </p>
-      </div>
-      <Link
-        href={`/admin/requests/${id}`}
-        className="shrink-0 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50"
-      >
-        申請詳細へ戻る
-      </Link>
-    </div>
-  );
+  const header = <RequestEditHeading brand={ft.name} registered={registered} />;
 
   if (!editable || !canEdit) {
     return (
       <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-10">
-        {header}
+        <Link className="mb-4 inline-block text-sm text-blue-600 hover:underline" href={`/admin/requests/${id}`}>
+          ← 申請詳細に戻る
+        </Link>
+        <h1 className="text-xl font-bold sm:text-2xl">申請内容を編集({ft.name})</h1>
         <div className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
           {!editable
-            ? "この申請は承認・登録済みのため編集できません(編集は未承認の申請のみ可能です)。"
+            ? "現在の申請状態では編集できません。"
             : "この事業の担当管理者のみ編集できます。"}
         </div>
       </main>
@@ -241,6 +230,9 @@ export default async function RequestEditPage({
   const existingKits=savedRentalItems(pd,kits.data??[]);const legacyKits=tezukuruKitNames(pd).map(name=>matchCapacityItem(name,kits.data??[])).filter(Boolean).map(i=>({item_id:i!.id,quantity:1}));
   const snsBool = data.sns_promotion_requested;
   const initialValues: TezukuruInitialValues = {
+    monthlyBilling: !!pd._monthly_root,
+    approvedDeliveryFee: pd._approved_delivery_fee ?? "",
+    approvedRentalFee: pd._internal_rental_fee ?? "",
     usageStart:pd._inventory_usage_start??"",
     usageEnd:pd._inventory_usage_end??"",
     rentalItems:Array.isArray(pd._inventory_rental_items)?existingKits:legacyKits,

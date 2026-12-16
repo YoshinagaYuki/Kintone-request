@@ -7,14 +7,15 @@ import {BillingPreferenceFields} from './billing-preference-fields';
 import {crossesMonth,validateBillingPreference,type BillingPart} from '@/lib/billing-preference';
 import {useFormDraft,DraftNotice} from "@/components/drafts/form-draft";
 import {automaticShippingDay} from "@/lib/application-shipping";
-import {RentalShippingFields,UsagePeriodFields,useRentalDateChanges} from "./rental-fields";
+import {RentalShippingFields,UsagePeriodFields,useRentalDateChanges,RentalFormHeader,RentalFormFooter,MAX_CUSTOMER_REQUESTS} from "./rental-fields";
 import {EmailRecipientFields} from "./email-recipient-fields";
 
+import { changedApprovalFees } from "@/lib/approval-fees";
 import { FormErrorSummary } from "./form-error-summary";
 
 import{parseEmailRecipients}from'@/lib/email-recipients';
 
-import { useState, useRef, useEffect, useId } from "react";
+import { useState, useId } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import {
   buildAllmightFmt,
@@ -32,7 +33,6 @@ import {
  * ・送信時に buildAllmightFmt で FMT を組み立て /api/requests へ(既存の解析・承認・App10連携を利用)。
  * ・てずくーるのフォーム・処理には影響しない(別コンポーネント・別ルート)。
  */
-const MAX_CUSTOMER_REQUESTS = 2000;
 const BILLING_MONTHS = Array.from({ length: 12 }, (_, i) => `${i + 1}月分`);
 
 /** 編集モードの初期値(申請詳細から parsed_data + 申請者情報を詰めて渡す) */
@@ -172,11 +172,6 @@ export function AllmightApplyForm({
   const [customerRequests, setCustomerRequests] = useState(iv.customerRequests ?? "");
   const [errors, setErrors] = useState<string[]>([]);
   const [savedEditJob,setSavedEditJob]=useState('');
-  const formRef = useRef<HTMLFormElement>(null);
-  const inventoryMode = !!inventory;
-  useEffect(() => {
-    if (inventoryMode && errors.length) formRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: "start", behavior: "auto" });
-  }, [errors, inventoryMode]);
   const [submitting, setSubmitting] = useState(false);
 
   // 集荷の実効値(「配送情報と同じ」時は配送の値を使用。チェックOFF時は個別入力値)。
@@ -283,7 +278,6 @@ export function AllmightApplyForm({
     const errs = validate();
     if (errs.length > 0) {
       setErrors(errs);
-      window.scrollTo({ top: 0, behavior: "auto" });
       return;
     }
     setSubmitting(true);
@@ -317,7 +311,7 @@ export function AllmightApplyForm({
     let requestedBilling:BillingPart[]=[];
     try{if(!lockedEquipment&&billingSplit&&crossesMonth(usageStart,usageEnd))requestedBilling=validateBillingPreference(billingParts,usageStart,usageEnd);}catch(e){setErrors([e instanceof Error?e.message:'請求の分割を確認してください']);setSubmitting(false);return;}
     const payload = {
-      ...(mode==='edit'&&!iv.monthlyBilling?{delivery_fee:approvedDeliveryFee,rental_fee:approvedRentalFee}:{}),
+      ...(mode === "edit" && !inventory && !iv.monthlyBilling && changedApprovalFees(iv, approvedDeliveryFee, approvedRentalFee)),
       billing_parts:requestedBilling,
       form_type_id: formTypeId,
       raw_text: rawText,
@@ -353,7 +347,6 @@ export function AllmightApplyForm({
         }
         if(body?.saved&&body?.job_id)setSavedEditJob(body.job_id);
         setErrors(body?.errors ?? ["保存に失敗しました。"]);
-        window.scrollTo({ top: 0, behavior: "auto" });
         return;
       }
 
@@ -370,7 +363,6 @@ export function AllmightApplyForm({
         return;
       }
       setErrors(body?.errors ?? [body?.error??"送信に失敗しました。時間をおいて再度お試しください。"]);
-      window.scrollTo({ top: 0, behavior: "auto" });
     } catch (error) {
       setErrors([error instanceof Error ? error.message : "通信エラーが発生しました。入力は保持しています。"]);
     } finally {
@@ -387,22 +379,8 @@ export function AllmightApplyForm({
   const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,skipApplicantContact,applicantName,applicantPhone,applicantEmail,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting||!!savedEditJob} className="min-w-0 space-y-6">{mode==='edit'&&iv.monthlyBilling&&requestId&&<MonthlyBillingManager requestId={requestId}/>} {mode==='edit'&&!iv.monthlyBilling&&<ApprovalFeeFields delivery={approvedDeliveryFee} rental={approvedRentalFee} onDelivery={setApprovedDeliveryFee} onRental={setApprovedRentalFee}/>}
-      <button
-        type="button"
-        onClick={handleBack}
-        className="inline-flex items-center gap-1 text-sm font-medium text-blue-600 hover:underline"
-      >
-        ← {inventory?.backToRequest ? "申請詳細に戻る" : inventory ? "予定の編集に戻る" : mode === "edit" ? "申請詳細に戻る" : "事業選択に戻る"}
-      </button>
-      {mode === "edit" && (
-        <p className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
-          管理者による申請内容の編集です。保存しても申請完了メール・承認完了メールは再送されません。
-        </p>
-      )}
-
-
-      {(mode==='edit'||inventory)&&<p className="mb-3 text-xs text-slate-500">機器番号が重なる場合は、確保期間を通して空いている番号へ自動で振り替えて保存します。</p>}
+    <form onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting||!!savedEditJob} className="min-w-0 space-y-6">{mode==='edit'&&!inventory&&iv.monthlyBilling&&requestId&&<MonthlyBillingManager requestId={requestId}/>} {mode==='edit'&&!inventory&&!iv.monthlyBilling&&<ApprovalFeeFields delivery={approvedDeliveryFee} rental={approvedRentalFee} onDelivery={setApprovedDeliveryFee} onRental={setApprovedRentalFee}/>}
+      <RentalFormHeader editing={mode==="edit"} inventory={!!inventory} backToRequest={inventory?.backToRequest} onBack={handleBack}/>
       {errors.length > 0 && <FormErrorSummary errors={errors} targets={{
         "入力者氏名": fieldId("applicantName"),
         "入力者電話番号": fieldId("applicantPhone"),
@@ -530,45 +508,9 @@ export function AllmightApplyForm({
           address:[effPickupAddress,setPickupAddress],name:[effPickupReceiver,setPickupReceiver],contact:[effPickupContact,setPickupContact]}}
         to={[slipTo,setSlipTo]} cc={[slipCc,setSlipCc]} emergencyName={[emergencyName,setEmergencyName]} emergencyPhone={[emergencyPhone,setEmergencyPhone]} />
 
-      {/* お客様からの要望(任意) */}
-      <div>
-        <label htmlFor={fieldId("customerRequests")} className={labelClass}>
-          お客様からの要望 <span className="text-xs font-normal text-gray-500">(任意)</span>
-        </label>
-        <textarea
-          id={fieldId("customerRequests")} value={customerRequests}
-          onChange={(e) => setCustomerRequests(e.target.value)}
-          rows={4}
-          maxLength={MAX_CUSTOMER_REQUESTS}
-          placeholder="ご相談・連絡事項・希望台数などがあればご記入ください。"
-          className="mt-1 w-full rounded-md border border-gray-300 bg-white p-3 text-sm focus:border-blue-500 focus:outline-none"
-        />
-        <p className="mt-1 text-right text-xs text-gray-400">{customerRequests.length} / {MAX_CUSTOMER_REQUESTS}</p>
-      </div>
-
-      {/* 配送時の注意事項(オールマイト申請のみ。同意操作なしの告知表示) */}
-      <div className="rounded-md border border-red-300 bg-red-50 p-4 text-red-600">
-        <p className="text-sm font-bold sm:text-base">【重要】商品の引き渡しについて</p>
-        <p className="mt-2 text-sm leading-relaxed">
-          建物の搬入ルールや、店舗常設ではないイベント会場等への配送の場合、ドライバーが到着後、ご登録いただいた電話番号へご連絡し、搬入口等で商品をお引き渡しする場合がございます。
-        </p>
-        <p className="mt-2 text-sm leading-relaxed">
-          その際、お電話がつながらない場合は商品の引き渡しができず、翌日以降の再配達となる可能性がございます。
-        </p>
-        <p className="mt-2 text-sm leading-relaxed">
-          配送当日は必ず連絡が取れる電話番号をご登録いただき、ドライバーからの着信にご対応いただきますようお願いいたします。
-        </p>
-      </div>
-
-      <button
-        type="submit"
-        disabled={submitting}
-        className="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
-      >
-        {submitting
-          ? (mode === "edit" ? "保存中..." : "送信中...")
-          : (mode === "edit" ? "編集内容を保存" : inventory ? "本登録してkintone連携・管理番号を発行" : "申請する")}
-      </button>
+      <RentalFormFooter fieldId={fieldId} value={[customerRequests,setCustomerRequests]}
+        deliveryRequired={deliveryRequired} editing={mode==="edit"} inventory={!!inventory}
+        submitting={submitting}/>
     </fieldset></form>
   );
 }

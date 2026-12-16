@@ -98,3 +98,30 @@ export function RegistrationCard({
     </section>
   );
 }
+
+// Keep the navigation inside RentalFormHeader so that leaving an edit
+// always respects the unsaved changes check, including a return from a hold.
+export function RequestEditHeading({
+  brand,
+  registered,
+  approving = false,
+}: {
+  brand: string;
+  registered: boolean;
+  approving?: boolean;
+}) {
+  return (
+    <div className="mb-4">
+      <h1 className="text-xl font-bold sm:text-2xl">
+        {approving ? "申請内容の確認・本登録" : "申請内容を編集"}({brand})
+      </h1>
+      {!approving && (
+        <p className="mt-2 text-sm leading-relaxed text-gray-600">
+          {registered
+            ? "現在の管理番号のまま、変更内容を申請・在庫表・配送管理に反映します。"
+            : "承認前の申請内容を修正します。保存後、申請詳細から本登録できます。"}
+        </p>
+      )}
+    </div>
+  );
+}

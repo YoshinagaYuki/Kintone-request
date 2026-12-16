@@ -22,3 +22,15 @@ export function applyApprovalFees(record:KintoneRecord,data:Record<string,unknow
 
 /** An application text edit must not erase approval-only amounts or trust client metadata. */
 export function savedApprovalFees(data:Record<string,unknown>){return Object.fromEntries([DELIVERY_FEE_KEY,RENTAL_FEE_KEY].filter(key=>data[key]!==undefined).map(key=>[key,data[key]]));}
+
+/** Do not submit an untouched blank as a request to clear an agreed amount. */
+export function changedApprovalFees(
+  initial: { approvedDeliveryFee?: string; approvedRentalFee?: string },
+  delivery: string,
+  rental: string,
+) {
+  return {
+    ...(delivery !== (initial.approvedDeliveryFee ?? "") && { delivery_fee: delivery }),
+    ...(rental !== (initial.approvedRentalFee ?? "") && { rental_fee: rental }),
+  };
+}
