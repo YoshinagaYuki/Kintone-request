@@ -30,12 +30,16 @@ const unavailable = "共有URLが無効です。管理者から受け取ったUR
 
 // Keep the bearer capability in the URL fragment. It is not sent with page
 // navigation, request paths or referrers. Never persist shipments in storage.
-async function fetchDsp(body?: unknown, signal?: AbortSignal) {
+async function fetchDsp(body?: unknown, signal?: AbortSignal, tag?: string) {
   const token = window.location.hash.slice(1);
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw Object.assign(Error(unavailable), { status: 403 });
   const res = await fetch("/api/dsp", {
     method: body ? "POST" : "GET",
-    headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: {
+      Authorization: "Bearer " + token,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(tag && !body ? { "If-None-Match": tag } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
     credentials: "omit",
@@ -43,9 +47,9 @@ async function fetchDsp(body?: unknown, signal?: AbortSignal) {
     referrerPolicy: "no-referrer",
     signal: signal ?? AbortSignal.timeout(65000),
   });
-  const data = await res.json();
-  if (!res.ok) throw Object.assign(Error(data.error || "取得できませんでした。"), { status: res.status });
-  return data;
+  if (res.ok || (tag && res.status === 304)) return res;
+  const data = await res.json().catch(() => ({}));
+  throw Object.assign(Error(data.error || "取得できませんでした。"), { status: res.status });
 }
 function csvDownload(rows: DspCase[], date: string) {
   const blob = new Blob([dspCsv(rows)], { type: "text/csv;charset=utf-8" });
@@ -76,10 +80,12 @@ export function DspPortal() {
   const [notice, setNotice] = useState("");
   const search = useDeferredValue(query);
   const controller = useRef<AbortController | null>(null);
+  const listTag = useRef("");
   const session = useRef(0);
   const today = dspToday();
   const resetPrivate = useCallback(() => {
     session.current++;
+    listTag.current = "";
     setSelected(null);
     setData(null);
     setMessages(false);
@@ -95,8 +101,16 @@ export function DspPortal() {
       setError("");
       setNotice("");
       try {
-        const result: DspList = await fetchDsp(undefined, abort.signal);
+        const response = await fetchDsp(undefined, abort.signal, initial ? "" : listTag.current);
         if (abort.signal.aborted) return;
+        if (response.status === 304) {
+          const updated = response.headers.get("X-Dsp-Checked-At") || new Date().toISOString();
+          setData((d) => d && { ...d, updated });
+          return;
+        }
+        const result: DspList = await response.json();
+        if (abort.signal.aborted) return;
+        listTag.current = response.headers.get("ETag") || "";
         setData(result);
         if (initial) setMessages(result.rows.some((r) => r.message));
       } catch (e) {
@@ -144,7 +158,10 @@ export function DspPortal() {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [data, load, selected]);
-  const indexed = useMemo(() => data?.rows.map((row) => ({ row, terms: searchDsp(row) })) ?? [], [data]);
+  const indexed = useMemo(
+    () => data?.rows.map((row) => ({ row, terms: searchDsp(row) })) ?? [],
+    [data?.rows],
+  );
   const notes = useMemo(
     () =>
       indexed
@@ -195,6 +212,7 @@ export function DspPortal() {
     setSelected(row);
   }
   function update(next: DspCase) {
+    listTag.current = "";
     setSelected(next);
     setData((d) => (d ? { ...d, rows: d.rows.map((r) => (r.id === next.id ? next : r)) } : null));
   }
@@ -481,7 +499,8 @@ export function DspPortal() {
                 save={async (changes) => {
                   const version = session.current;
                   try {
-                    const saved = await fetchDsp({ id: selected.id, etag: selected.etag, changes });
+                    const response = await fetchDsp({ id: selected.id, etag: selected.etag, changes });
+                    const saved = await response.json();
                     if (version !== session.current) throw Error(unavailable);
                     return saved;
                   } catch (err) {

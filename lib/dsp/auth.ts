@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { DspList } from "./shared";
 
 function sign(secret: string, purpose: string, payload: string) {
   if (!secret) throw Error("Signing key is not configured");
@@ -8,6 +9,12 @@ function sign(secret: string, purpose: string, payload: string) {
 }
 export function dspToken(secret: string, accessId: string) {
   return sign(secret, "access", accessId);
+}
+/** Covers the whole projection, including legacy tracking and manual corrections.
+ * The refresh timestamp itself is not a change to the data. */
+export function dspListTag(secret: string, list: DspList) {
+  const digest = sign(secret, "list", JSON.stringify([list.rows, list.conflicts, list.auto]));
+  return `W/"${digest}"`;
 }
 export function dspAllowed(
   header: string | null,

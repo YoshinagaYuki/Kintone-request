@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dspAllowed, dspEtag, dspToken } from "../lib/dsp/auth";
+import { dspAllowed, dspEtag, dspListTag, dspToken } from "../lib/dsp/auth";
 import { dspCase, trackingChanges, DspInputError, type DspSource } from "../lib/dsp/model";
 import {
   compareDsp,
@@ -65,6 +65,24 @@ const source: DspSource = {
   },
 };
 const example = (delta: Partial<DspSource> = {}) => dspCase({ ...source, ...delta }, "etag")!;
+test("DSP: conditional list refresh checks all visible fields and ignores only the check time", () => {
+  const first = example();
+  const list = { rows: [first], auto: { delivery: false, pickup: false }, conflicts: 0, updated: "10:00" };
+  const tag = dspListTag("key", list);
+  assert.match(tag, /^W\/"[A-Za-z0-9_-]{43}"$/);
+  assert.equal(tag, dspListTag("key", { ...list, updated: "10:01" }));
+  for (const delta of [
+    { rows: [] },
+    { rows: [{ ...first, message: "更新" }] },
+    { rows: [{ ...first, etag: "rotated" }] },
+    { rows: [{ ...first, pickup: { ...first.pickup!, number: "00999" } }] },
+    { rows: [{ ...first, delivery: { ...first.delivery!, address: "変更" } }] },
+    { auto: { delivery: false, pickup: true } },
+    { conflicts: 1 },
+  ])
+    assert.notEqual(tag, dspListTag("key", { ...list, ...delta }));
+  assert.notEqual(tag, dspListTag("another", list));
+});
 test("DSP: each leg uses its own contact, time, content & tracking, with a minimal public projection", () => {
   const row = example({ delivery, pickup });
   assert.equal(row.id, "allmight.100");

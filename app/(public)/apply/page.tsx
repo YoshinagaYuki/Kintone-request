@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -98,15 +99,20 @@ function BusinessCard({
         className={`flex h-40 w-full items-center justify-center overflow-hidden rounded-xl lg:h-48 ${darkLogo ? "bg-[#23282b]" : "bg-white"}`}
       >
         {logoSrc ? (
-          <img
-            src={logoSrc}
-            alt={alt}
+          <div
             className={
-              darkLogo
-                ? "h-full w-full object-cover object-[50%_60%]"
-                : "max-h-32 max-w-full object-contain lg:max-h-40"
+              darkLogo ? "relative aspect-[31/20] h-full max-w-full" : "relative h-32 w-full max-w-xs lg:h-40"
             }
-          />
+          >
+            <Image
+              src={logoSrc}
+              alt={alt}
+              fill
+              sizes="(min-width: 1152px) 300px, (min-width: 768px) 27vw, (min-width: 640px) 40vw, (min-width: 396px) 320px, 80vw"
+              priority={href === "/apply/allmight"}
+              className={darkLogo ? "object-cover object-[50%_55%]" : "object-contain"}
+            />
+          </div>
         ) : (
           <h2 className="text-2xl font-bold tracking-tight text-indigo-800">{alt}</h2>
         )}

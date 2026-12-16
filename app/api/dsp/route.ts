@@ -9,6 +9,7 @@ import {
   settingsTemplates,
 } from "@/lib/dsp/server";
 import { type DspSource, DspInputError, trackingChanges } from "@/lib/dsp/model";
+import { dspListTag } from "@/lib/dsp/auth";
 import { notifyClaims } from "@/lib/dsp/notifications";
 import { DSP_KINDS, normalized } from "@/lib/dsp/shared";
 import { sendMail } from "@/lib/mail/mailer";
@@ -19,7 +20,15 @@ export async function GET(req: Request) {
   try {
     const access = await dspAccess(req);
     if (!access) return invalidLink();
-    return dspJson(await listDspCases(access.db, access.settings));
+    const list = await listDspCases(access.db, access.settings);
+    const tag = dspListTag(process.env.SUPABASE_SERVICE_ROLE_KEY!, list);
+    // A matching tag is never an access credential. Validate the link before
+    // comparing it, including on background refreshes and after rotation.
+    const same = req.headers.get("if-none-match") === tag;
+    const response = dspJson(same ? null : list);
+    response.headers.set("ETag", tag);
+    response.headers.set("X-Dsp-Checked-At", list.updated);
+    return same ? new Response(null, { status: 304, headers: response.headers }) : response;
   } catch {
     return dspJson({ error: "配送情報を取得できませんでした。再度お試しください。" }, 503);
   }
