@@ -126,3 +126,32 @@ test("staff edit fields keep agreed amounts and stay out of customer forms",()=>
     assert.doesNotMatch(render(form),/aria-label="配送費"|aria-label="レンタル費用"|12345/);
   }
 });
+
+test("three public forms expose the same visible sections and buttons even when kits are offered",()=>{
+  const equipment={formTypeId:"test",productOptions:["テスト"]};
+  const tezu={
+    formTypes,rentalPlans,minimumOrderQuantity:0,
+    productItems:[{id:"a",name:"対象教材",excludedSlots:[]},{id:"b",name:"対象外教材",excludedSlots:[]}],
+    rentalItemsOptions:[{id:"kit",name:"貸出セット",rental_product_ids:["a"]},{id:"other",name:"別のセット",rental_product_ids:["b"]}]
+  };
+  const content=(html:string)=>Array.from(html.matchAll(/<(button|h2)\b[^>]*>([\s\S]*?)<\/\1>/g),
+    m=>m[1]+"/"+m[2].replace(/<[^>]+>/g,"").trim());
+  const shared=content(render(React.createElement(AllmightApplyForm,equipment)));
+  const empty=render(React.createElement(ApplyForm,tezu));
+  assert.deepEqual(content(empty),shared);
+  assert.deepEqual(content(render(React.createElement(AllmightApplyForm,{
+    ...equipment,submission:{endpoint:"/api/business-applications",business:"ryogames"}
+  }))),shared);
+  assert.match(empty,/キットを選択/);
+  assert.doesNotMatch(empty,/＋ レンタル品を選択|対象教材/);
+  const filled=render(React.createElement(ApplyForm,{...tezu,initialValues:{
+    rentalItems:[{item_id:"kit",quantity:2}],products:[{name:"対象教材",quantity:"0"}]
+  }}));
+  assert.deepEqual(content(filled),shared);
+  assert.match(filled,/value="2" selected="">2台/);
+  assert.match(filled,/ほかのキットを追加/);
+  assert.match(filled,/対象教材/);
+  assert.doesNotMatch(filled,/対象外教材/);
+  assert.match(filled,/aria-label="商品1の数量"[^>]*min="0"[^>]*value="0"/);
+  assert.match(filled,/name="sns_promotion"/);
+});

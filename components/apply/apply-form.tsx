@@ -13,13 +13,14 @@ import {RentalShippingFields,UsagePeriodFields,useRentalDateChanges,RentalFormHe
 import {eventShippingDates,kitAllowsProduct,type KitProductRule} from '@/lib/tezukuru-application';
 import {addDays,validDate} from '@/lib/inventory/gantt';
 import { changedApprovalFees } from "@/lib/approval-fees";
+import { RentalProducts } from "./rental-products";
 import { FormErrorSummary } from "./form-error-summary";
 
 import{parseEmailRecipients}from'@/lib/email-recipients';
 
 import{RentalItemFields,type RentalDraft}from'./rental-item-fields';
 import{validateRentalItems}from'@/lib/inventory/rental-items';
-import { useState, useId } from "react";
+import { useMemo, useState, useId } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import {
   type RentalPlan,
@@ -254,10 +255,16 @@ export function ApplyForm({
   const effPickupHandover = sameAsDelivery ? deliveryReceiver : pickupHandover;
   const effPickupContact = sameAsDelivery ? deliveryContact : pickupContact;
 
-  /** スロット番号(行番号=idx+1)で選択可能な商品名(除外スロットを反映) */
-  function slotOptions(slot: number): string[] {
-    return productItems.filter((it) => !it.excludedSlots.includes(slot)&&(!rentalItemsOptions||!!it.id&&kitAllowsProduct(it.id,rentalItemsOptions,rentalItems.map(l=>l.item_id)))).map((it) => it.name);
-  }
+  const optionsBySlot = useMemo(() => {
+    const selectedKits = rentalItems.map(line => line.item_id);
+    const allowed = rentalItemsOptions
+      ? productItems.filter(item => item.id && kitAllowsProduct(item.id, rentalItemsOptions, selectedKits))
+      : productItems;
+    return Array.from({length: MAX_PRODUCTS}, (_,index) =>
+      allowed.filter(item => !item.excludedSlots.includes(index + 1)).map(item => item.name)
+    );
+  }, [productItems, rentalItemsOptions, rentalItems]);
+  const slotOptions = (slot: number) => optionsBySlot[slot - 1] ?? [];
 
   function updateProduct(i: number, patch: Partial<ProductRow>) {
     setProducts((prev) => prev.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
@@ -529,7 +536,10 @@ export function ApplyForm({
         "要望・連絡事項": fieldId("customerRequests"),
         "イベントブース": fieldId("boothName"),
         "レンタルプラン": fieldId("rentalPlanId"),
-              "商品を1つ": fieldId("product-0"),
+        "レンタル品": fieldId("kit-0"),
+        "選択したレンタル品": fieldId("kit-0"),
+        "SNSでの宣伝": fieldId("sns-yes"),
+        "商品を1つ": fieldId("product-0"),
         ...Object.fromEntries(products.flatMap((_, i) => [[`商品${i + 1}の数量`, fieldId(`quantity-${i}`)], [`商品${i + 1}が`, fieldId(`product-${i}`)]])),
       }} />}
 
@@ -657,69 +667,68 @@ export function ApplyForm({
           {isTezukuru&&<UsagePeriodFields fieldId={fieldId} start={eventStart} end={eventEnd} onDate={changeUsageDate} automatic={lockEventDates}/>}
 <BillingPreferenceFields allowSplit={!inventory} start={(isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):''))} end={(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
           {usesRentalPlan&&effectiveRentalStatus==='new_rental'&&<section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm"><label htmlFor={fieldId("rentalPlanId")} className={labelClass}>レンタルプラン {req}</label><select id={fieldId("rentalPlanId")} value={rentalPlanId} onChange={e=>setRentalPlanId(e.target.value)} className={inputClass}><option value="">選択してください</option>{rentalPlans.filter(p=>p.is_active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><p className="mt-1 text-xs text-gray-500">本登録する案件のレンタルプランを選択してください。</p></section>}
-          {rentalItemsOptions&&<RentalItemFields options={rentalItemsOptions} value={rentalItems} onChange={setRentalItems}/>}
-          {/* 商品(コンテンツ)①〜⑩ */}
-          <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-gray-800">貸出内容 {req}</h2>
-              <span className="text-xs text-gray-500">
-                {filledProductCount} / {MAX_PRODUCTS} 件
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-gray-500">
-              商品を選び、数量({minimumOrderQuantity}以上の整数)を入力してください。空欄の行は送信されません。
-            </p>
-            <div className="mt-3 space-y-2">
-              {products.map((p, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <span className="w-6 shrink-0 text-xs text-gray-400">{i + 1}.</span>
-                  <select
-                    id={fieldId(`product-${i}`)} aria-label={`商品${i + 1}`}
-                    value={p.name}
-                    onChange={(e) => updateProduct(i, { name: e.target.value })}
-                    className="min-w-0 flex-1 rounded-md border border-gray-300 bg-white p-2.5 text-sm focus:border-blue-500 focus:outline-none"
-                  >
-                    <option value="">商品を選択</option>
-                    {p.name&&!slotOptions(i+1).includes(p.name)&&<option value={p.name} disabled>{p.name}（レンタル品の候補から選び直してください）</option>}
-                    {slotOptions(i + 1).map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={minimumOrderQuantity}
-                    step={1}
-                    id={fieldId(`quantity-${i}`)} aria-label={`商品${i + 1}の数量`}
-                    value={p.quantity}
-                    onChange={(e) => updateProduct(i, { quantity: e.target.value })}
-                    placeholder="数量"
-                    className="w-24 shrink-0 rounded-md border border-gray-300 bg-white p-2.5 text-sm focus:border-blue-500 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removeProduct(i)}
-                    disabled={products.length <= 1}
-                    aria-label={`商品${i + 1}を削除`}
-                    className="shrink-0 rounded-md border border-gray-300 px-2 py-2 text-xs text-gray-500 hover:bg-gray-50 disabled:opacity-40"
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-            {products.length < MAX_PRODUCTS && (
-              <button
-                type="button"
-                onClick={addProduct}
-                className="mt-3 rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
-              >
-                ＋ 商品を追加
-              </button>
+          <RentalProducts
+            count={filledProductCount} limit={MAX_PRODUCTS}
+            help={`商品を選び、数量（${minimumOrderQuantity}以上の整数）を入力してください。空欄の行は送信されません。`}
+            onAdd={addProduct} onRemove={removeProduct}
+            kits={rentalItemsOptions && (
+              <RentalItemFields id={fieldId("kit-0")} options={rentalItemsOptions} value={rentalItems} onChange={setRentalItems} />
             )}
-          </section>
+            lines={products.map((p,i) => ({
+              id: fieldId(`product-${i}`), name: p.name, options: slotOptions(i+1),
+              onName: name => updateProduct(i, {name}),
+              quantity: {
+                id: fieldId(`quantity-${i}`), min: minimumOrderQuantity, value: p.quantity,
+                onChange: quantity => updateProduct(i, {quantity}),
+              },
+            }))}
+          >
+            {/* SNS宣伝(てずくーるのみ・必須) */}
+            {isTezukuru && (
+              <fieldset className="mt-4 min-w-0 border-t border-slate-200 pt-3">
+                <legend className="text-sm font-semibold text-gray-800">
+                  SNSでの宣伝について {req}
+                </legend>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {([
+                    ["yes", SNS_PROMOTION_LABELS.yes],
+                    ["no", SNS_PROMOTION_LABELS.no],
+                  ] as const).map(([val, label]) => (
+                    <label
+                      key={val}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors ${
+                        snsPromotion === val
+                          ? "border-blue-600 bg-blue-50 text-blue-800"
+                          : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="sns_promotion"
+                        id={fieldId(`sns-${val}`)}
+                        value={val}
+                        checked={snsPromotion === val}
+                        onChange={() => {
+                          setSnsPromotion(val);
+                          setErrors([]);
+                        }}
+                        className="h-4 w-4 accent-blue-600"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+                  <p className="font-semibold">ご注意ください</p>
+                  <p className="mt-1">
+                    SNSでの宣伝は<strong>有料サービス</strong>です。内容・スケジュール・案件条件等によっては
+                    お受けできない場合があります。「希望する」を選択した時点では<strong>実施確定ではありません</strong>。
+                    別途お見積り・ご相談のうえで実施可否を判断いたします。
+                  </p>
+                </div>
+              </fieldset>
+            )}
+          </RentalProducts>
 
           <RentalShippingFields fieldId={fieldId} locked={lockEventDates} optional={optionalShippingDetails}
         same={sameAsDelivery} onSame={setSameAsDelivery} pickupNameId="effPickupHandover"
@@ -729,50 +738,6 @@ export function ApplyForm({
           address:[effPickupAddress,setPickupAddress],name:[effPickupHandover,setPickupHandover],contact:[effPickupContact,setPickupContact]}}
         to={[slipTo,setSlipTo]} cc={[slipCc,setSlipCc]} emergencyName={[emergencyName,setEmergencyName]} emergencyPhone={[emergencyPhone,setEmergencyPhone]} />
 
-          {/* SNS宣伝(てずくーるのみ・必須) */}
-          {isTezukuru && (
-            <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-              <h2 className="text-sm font-semibold text-gray-800">
-                SNSでの宣伝について {req}
-              </h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {([
-                  ["yes", SNS_PROMOTION_LABELS.yes],
-                  ["no", SNS_PROMOTION_LABELS.no],
-                ] as const).map(([val, label]) => (
-                  <label
-                    key={val}
-                    className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors ${
-                      snsPromotion === val
-                        ? "border-blue-600 bg-blue-50 text-blue-800"
-                        : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="sns_promotion"
-                      value={val}
-                      checked={snsPromotion === val}
-                      onChange={() => {
-                        setSnsPromotion(val);
-                        setErrors([]);
-                      }}
-                      className="h-4 w-4 accent-blue-600"
-                    />
-                    {label}
-                  </label>
-                ))}
-              </div>
-              <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-                <p className="font-semibold">ご注意ください</p>
-                <p className="mt-1">
-                  SNSでの宣伝は<strong>有料サービス</strong>です。内容・スケジュール・案件条件等によっては
-                  お受けできない場合があります。「希望する」を選択した時点では<strong>実施確定ではありません</strong>。
-                  別途お見積り・ご相談のうえで実施可否を判断いたします。
-                </p>
-              </div>
-            </section>
-          )}
         </>
       )}
 

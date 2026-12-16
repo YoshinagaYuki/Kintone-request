@@ -11,6 +11,7 @@ import {RentalShippingFields,UsagePeriodFields,useRentalDateChanges,RentalFormHe
 import {EmailRecipientFields} from "./email-recipient-fields";
 
 import { changedApprovalFees } from "@/lib/approval-fees";
+import { RentalProducts } from "./rental-products";
 import { FormErrorSummary } from "./form-error-summary";
 
 import{parseEmailRecipients}from'@/lib/email-recipients';
@@ -454,51 +455,15 @@ export function AllmightApplyForm({
 
       <BillingPreferenceFields allowSplit={!lockedEquipment} start={usageStart} end={usageEnd} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
 
-      {/* 機器商品(最大5枠・数量なし) */}
-      <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-gray-800">貸出内容 {req}</h2>
-          <span className="text-xs text-gray-500">{filledCount} / {ALLMIGHT_MAX_EQUIPMENT} 件</span>
-        </div>
-        <p className="mt-1 text-xs text-gray-500">機材を選択してください(最大{ALLMIGHT_MAX_EQUIPMENT}台・同じ商品を複数選択できます)。</p>
-        <div className="mt-3 space-y-2">
-          {effectiveEquipments.map((eq, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <span className="w-6 shrink-0 text-xs text-gray-400">{i + 1}.</span>
-              <select
-                disabled={lockedEquipment}
-                id={fieldId(`equipment-${i}`)} aria-label={`レンタル機材${i + 1}`}
-                value={eq}
-                onChange={(e) => updateEquipment(i, e.target.value)}
-                className="min-w-0 flex-1 rounded-md border border-gray-300 bg-white p-2.5 text-sm focus:border-blue-500 focus:outline-none"
-              >
-                <option value="">機材を選択</option>
-                {productOptions.map((name) => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => removeEquipment(i)}
-                disabled={lockedEquipment || equipments.length <= 1}
-                aria-label={`機材${i + 1}を削除`}
-                className="shrink-0 rounded-md border border-gray-300 px-2 py-2 text-xs text-gray-500 hover:bg-gray-50 disabled:opacity-40"
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
-        {!lockedEquipment && equipments.length < ALLMIGHT_MAX_EQUIPMENT && (
-          <button
-            type="button"
-            onClick={addEquipment}
-            className="mt-3 rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
-          >
-            ＋ 商品を追加
-          </button>
-        )}
-      </section>
+      <RentalProducts
+        count={filledCount} limit={ALLMIGHT_MAX_EQUIPMENT} locked={lockedEquipment}
+        help={lockedEquipment ? "確保した商品を表示しています。" : `商品を選択してください（最大${ALLMIGHT_MAX_EQUIPMENT}台・同じ商品を複数選択できます）。`}
+        onAdd={addEquipment} onRemove={removeEquipment}
+        lines={effectiveEquipments.map((name,i) => ({
+          id: fieldId(`equipment-${i}`), name, options: productOptions,
+          onName: value => updateEquipment(i, value),
+        }))}
+      />
 
       <RentalShippingFields fieldId={fieldId} locked={lockShippingDates} optional={optionalShippingDetails}
         same={sameAsDelivery} onSame={setSameAsDelivery} pickupNameId="effPickupReceiver"

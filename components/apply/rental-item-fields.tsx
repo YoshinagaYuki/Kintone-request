@@ -1,3 +1,100 @@
 "use client";
-export type RentalDraft={item_id:string;quantity:number};
-export function RentalItemFields({options,value,onChange}:{options:{id:string;name:string}[];value:RentalDraft[];onChange:(lines:RentalDraft[])=>void}){return <section className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 shadow-sm"><div className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold text-indigo-950">今回貸出するレンタル品</h2><span className="text-xs text-indigo-700">合計{value.reduce((s,l)=>s+l.quantity,0)}台</span></div><p className="mt-2 text-xs leading-6 text-slate-500">貸出キットを選んで台数を入力してください。教材の商品・個数は下の「商品」で別に入力します。レンタル品を選ぶと、下の商品候補が切り替わります。</p><div className="mt-3 space-y-2">{value.map((l,i)=><div key={i} className="flex items-end gap-2"><label className="min-w-0 flex-1 text-xs text-slate-600">レンタル品{i+1}<select required aria-label={`レンタル品${i+1}`} value={l.item_id} onChange={e=>onChange(value.map((v,n)=>n===i?{...v,item_id:e.target.value}:v))} className="mt-1 block min-h-11 w-full min-w-0 rounded-xl border bg-white px-2 text-sm"><option value="">選択してください</option>{options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label><label className="w-20 shrink-0 text-xs text-slate-600">台数<input aria-label={`レンタル品${i+1}の台数`} type="number" required min={1} max={5} value={l.quantity} onChange={e=>onChange(value.map((v,n)=>n===i?{...v,quantity:Number(e.target.value)}:v))} className="mt-1 block min-h-11 w-full rounded-xl border bg-white px-2 text-base"/></label><button type="button" aria-label={`レンタル品${i+1}を外す`} onClick={()=>onChange(value.filter((_,n)=>n!==i))} className="min-h-11 shrink-0 px-2 text-slate-400">×</button></div>)}</div><button type="button" disabled={value.length>=5} onClick={()=>onChange([...value,{item_id:'',quantity:1}])} className="mt-3 min-h-11 rounded-xl border border-indigo-200 bg-white px-3 text-sm font-medium text-indigo-700 disabled:opacity-40">＋ レンタル品を選択</button></section>;}
+export type RentalDraft = { item_id: string; quantity: number };
+const control =
+  "min-h-11 w-full min-w-0 rounded-md border border-gray-300 bg-white px-2 text-sm focus:border-blue-500";
+const limit = 5;
+
+// Keep kit units separate from material quantities. Choosing a kit on the
+// empty row creates it directly, so no extra button or blank draft line is needed.
+export function RentalItemFields({
+  id,
+  options,
+  value,
+  onChange,
+}: {
+  id: string;
+  options: { id: string; name: string }[];
+  value: RentalDraft[];
+  onChange: (lines: RentalDraft[]) => void;
+}) {
+  const total = value.reduce((s, l) => s + l.quantity, 0);
+  const available = new Set(options.filter((o) => !value.some((l) => l.item_id === o.id)).map((o) => o.id));
+  const choices = [...value];
+  if (
+    !value.length ||
+    (total < limit && value.length < limit && available.size && value.every((l) => l.item_id))
+  ) {
+    choices.push({ item_id: "", quantity: 1 });
+  }
+  function choose(index: number, item_id: string) {
+    if (!item_id) return onChange(value.filter((_, i) => i !== index));
+    if (index === value.length) return onChange([...value, { item_id, quantity: 1 }]);
+    onChange(value.map((line, i) => (i === index ? { ...line, item_id } : line)));
+  }
+  return (
+    <fieldset className="mt-3 min-w-0 border-b border-slate-200 pb-4">
+      <legend className="w-full text-sm font-medium text-slate-800">
+        貸出キット <span className="text-red-600">*</span>
+        <span className="float-right text-xs tabular-nums text-gray-500">
+          {total} / {limit} 台
+        </span>
+      </legend>
+      <p className="mt-1 text-xs leading-5 text-gray-500">
+        {options.length
+          ? "キットを選ぶと、下の商品欄に対応する教材が表示されます。"
+          : "貸出キットが未登録です。担当者にお問い合わせください。"}
+      </p>
+      <div className="mt-2 space-y-2">
+        {choices.map((line, i) => (
+          <div className="flex items-center gap-2" key={i}>
+            <select
+              id={i === 0 ? id : `${id}-${i}`}
+              aria-label={`レンタル品${i + 1}`}
+              className={control + " flex-1"}
+              value={line.item_id}
+              onChange={(event) => choose(i, event.currentTarget.value)}
+            >
+              <option value="">
+                {line.item_id ? "このキットを外す" : i ? "ほかのキットを追加（任意）" : "キットを選択"}
+              </option>
+              {line.item_id && !options.some((o) => o.id === line.item_id) && (
+                <option disabled value={line.item_id}>
+                  選び直してください
+                </option>
+              )}
+              {options
+                .filter((o) => o.id === line.item_id || available.has(o.id))
+                .map((o) => (
+                  <option value={o.id} key={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+            </select>
+            {line.item_id && (
+              <select
+                className="min-h-11 w-20 shrink-0 rounded-md border border-gray-300 bg-white px-2 text-sm focus:border-blue-500"
+                aria-label={`レンタル品${i + 1}の台数`}
+                value={line.quantity}
+                onChange={(e) => {
+                  const quantity = Number(e.currentTarget.value);
+                  onChange(value.map((v, n) => (n === i ? { ...v, quantity } : v)));
+                }}
+              >
+                {(!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > limit) && (
+                  <option disabled value={line.quantity}>
+                    要選択
+                  </option>
+                )}
+                {Array.from({ length: limit }, (_, n) => n + 1).map((n) => (
+                  <option key={n} value={n} disabled={n > line.quantity && total - line.quantity + n > limit}>
+                    {n}台
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
