@@ -1,3 +1,4 @@
+import {approvalShippingDates} from '@/lib/inventory/approval-shipping-dates';
 import {resolveAdminStaff} from '@/lib/inventory/admin-staff';
 import {ensureStaffReview} from '@/lib/staff-review/server';
 import{approvalCorrections,correctionsSignature,selectedApprovalCorrections}from'@/lib/mail/approval-corrections';
@@ -43,7 +44,7 @@ async function POSTHandler(
   let body: {
     correction_keys?:unknown;corrections_signature?:unknown;
     company_name?:unknown;
-    transport?:unknown;
+    transport?:unknown;shipping_dates?:unknown;
     delivery_fee?:unknown;
     rental_fee?:unknown;
     rental_plan_id?: string | null;
@@ -66,7 +67,7 @@ async function POSTHandler(
   const { data: request } = await supabase
     .from("requests")
     .select(
-      "id, status, deleted_at, applicant_name,applicant_phone,applicant_email,customer_requests,form_type_id, form_type_version, parsed_data, requested_rental_plan_id, approved_rental_plan_id, company_staff_name_input, allmight_delivery_arrangement, allmight_pickup_arrangement, allmight_delivery_time, allmight_pickup_time, allmight_arrangement_updated_at, form_types(field_mapping, parser_config, kintone_app_id)"
+      "id, status, deleted_at, pickup_cancelled, inventory_parent_request_id, applicant_name,applicant_phone,applicant_email,customer_requests,form_type_id, form_type_version, parsed_data, requested_rental_plan_id, approved_rental_plan_id, company_staff_name_input, allmight_delivery_arrangement, allmight_pickup_arrangement, allmight_delivery_time, allmight_pickup_time, allmight_arrangement_updated_at, form_types(field_mapping, parser_config, kintone_app_id)"
     )
     .eq("id", id)
     .maybeSingle();
@@ -104,7 +105,7 @@ async function POSTHandler(
   if([10,49].includes(formType?.kintone_app_id??0)){
     try{
       const transport=parseTransport(body.transport)??requestShipping({...request,management_no:null,approved_staff_name:null},formType!.kintone_app_id!)?.transport;
-      const currentShipping:Record<string,unknown>={...(request.parsed_data??{}),...(transport?{_inventory_transport:transport}:{})};
+      const currentShipping:Record<string,unknown>={...approvalShippingDates(request.parsed_data??{},body.shipping_dates,formType!.kintone_app_id!,request.pickup_cancelled,request.inventory_parent_request_id),...(transport?{_inventory_transport:transport}:{})};
       shippingData=copy.data&&copy.data.state!=='cancelled'?applyCopyShipping(currentShipping,transport,currentShipping._inventory_delivery_required!==false,currentShipping._inventory_pickup_required!==false):currentShipping;
       const plan=requestShipping({...request,management_no:null,parsed_data:shippingData??null,approved_staff_name:null,approved_contents:body.contents??undefined},formType!.kintone_app_id!);
     }catch(e){return NextResponse.json({error:e instanceof Error?e.message:'配送日数を確認してください'},{status:400});}
@@ -326,7 +327,7 @@ async function POSTHandler(
     request_id: id,
     action: "approved",
     actor: user.id,
-    detail:{email_corrections:selectedCorrections,...(isTezukuru?{billing_type:body.billing_type}:{}),...(body.company_name!==undefined?{company_name_before:request.parsed_data?.['企業名']??request.parsed_data?.['取次店名']??'',company_name_after:shippingData?.['企業名']??''}:{})},
+    detail:{email_corrections:selectedCorrections,...(body.shipping_dates!==undefined?{shipping_dates_before:{delivery:request.parsed_data?.['配送日付']??'',pickup:request.parsed_data?.['集荷日付']??''},shipping_dates_after:{delivery:shippingData?.['配送日付']??'',pickup:shippingData?.['集荷日付']??''}}:{}),...(isTezukuru?{billing_type:body.billing_type}:{}),...(body.company_name!==undefined?{company_name_before:request.parsed_data?.['企業名']??request.parsed_data?.['取次店名']??'',company_name_after:shippingData?.['企業名']??''}:{})},
   });
 
   // kintone登録(共通処理。成功時に承認完了メールも送信される)
