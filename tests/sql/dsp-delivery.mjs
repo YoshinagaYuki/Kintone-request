@@ -22,7 +22,7 @@ create table form_types(id uuid primary key,kintone_app_id integer);
 create table inventory_shipment_tracking(business text,management_no text,tracking jsonb);
 create table inventory_case_cancellations(source_kind text,source_id uuid);
 create table inventory_extensions(parent_request_id uuid,state text);
-create table inventory_local_bookings(id uuid primary key,item_id uuid,delivery_date date,pickup_date date,cancelled_at timestamptz,booking_status text,details jsonb,store_name text,quantity int,equipment_lines jsonb,updated_at timestamptz default now(),note text);
+create table inventory_local_bookings(id uuid primary key,item_id uuid,start_date date,end_date date,hidden_slots int[] default '{}',transport jsonb default '{}',unit_numbers int[] default '{}',delivery_date date,pickup_date date,cancelled_at timestamptz,booking_status text,details jsonb,store_name text,quantity int,equipment_lines jsonb,updated_at timestamptz default now(),note text);
 create table inventory_local_shipping_jobs(booking_id uuid,tracking jsonb,management_no text);
 create table item_name_master(id uuid primary key,category text,name text);
 create table inventory_business_settings(category text,public_slug text,shipping_enabled boolean);
@@ -42,12 +42,18 @@ insert into inventory_hold_links select r.id,i.id from requests r cross join ite
   await db.exec(fs.readFileSync("supabase/migrations/20261216064928_dsp_delivery_portal.sql", "utf8"));
   const query = async (sql, args = []) => (await db.query(sql, args)).rows;
   await db.exec("set role service_role");
+  await db.exec("reset role");
+  await db.exec(fs.readFileSync("supabase/migrations/20261216074239_dsp_local_units.sql", "utf8"));
+  await db.exec("set role service_role");
   const rows = () => query("select * from dsp_shipments order by case_key");
   const cases = await rows();
   assert.equal(cases.length, 3);
   assert(!JSON.stringify(cases).includes("private"));
   assert(!JSON.stringify(cases).includes("fee"));
-  assert.equal(cases[0].data.items[0].quantity, 3);
+  assert.equal(
+    cases[0].data.items.reduce((n, i) => n + i.quantity, 0),
+    3,
+  );
   assert.equal(cases[1].business, "allmight");
   assert.equal(cases[2].business, "tezukuru");
   assert.equal(
@@ -131,6 +137,30 @@ insert into inventory_hold_links select r.id,i.id from requests r cross join ite
 `);
   assert.equal((await rows())[1].data._dsp_handoffs.length, 1);
   await assert.rejects(save(beforeTransfer, "57433", null), /dsp_stale/);
+  await db.exec(`
+    reset role;
+    update inventory_local_bookings set end_date='2026-12-18',unit_numbers='{1,2,3}',equipment_lines='[]',hidden_slots='{2}';
+    insert into inventory_local_bookings (id,item_id,start_date,delivery_date,pickup_date,quantity,equipment_lines,transport,store_name,booking_status)
+      select '00000000-0000-0000-0000-000000000008',id,'2026-12-19','2026-12-18','2027-01-10',2,
+      jsonb_build_array(jsonb_build_object('item_id',id,'quantity',2,'numbers',jsonb_build_array(1,4))),
+      jsonb_build_object('_hold_note','private','_copy',jsonb_build_object('parent',id,'slots',jsonb_build_array(
+        jsonb_build_object('source',0,'item',id,'delivery',false),
+        jsonb_build_object('source',null,'item',id,'delivery',true)
+      ))),'店頭','registered' from item_name_master;
+    insert into inventory_local_shipping_jobs values ('00000000-0000-0000-0000-000000000008',null,'13');
+    set role service_role;
+  `);
+  const extended = await rows();
+  assert.equal(extended[0].data._dsp_slots[0].pickup, false);
+  assert.equal(extended[0].data._dsp_slots[1].pickup, true);
+  assert.equal(extended[0].data._dsp_slots[2].removed, true);
+  assert.equal(extended[1].data._dsp_slots[0].delivery, false);
+  assert.equal(extended[1].data._dsp_slots[1].delivery, true);
+  assert(!JSON.stringify(extended).includes("private"));
+  await db.exec(
+    "reset role;update inventory_local_bookings set cancelled_at=now() where start_date='2026-12-19';set role service_role",
+  );
+  assert.equal((await rows())[0].data._dsp_slots[0].pickup, true);
   await db.exec(
     "reset role;insert into inventory_case_cancellations select 'request',id from requests where management_no='1';update inventory_local_bookings set cancelled_at=now();update requests set status='pending' where management_no='2';set role service_role;",
   );

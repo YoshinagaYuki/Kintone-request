@@ -170,7 +170,7 @@ export function LocalConfirmationForm({
               return;
             }
             setSaved(true);
-            router.refresh();
+            if (applicationData) router.refresh();
           },
         }}
       />

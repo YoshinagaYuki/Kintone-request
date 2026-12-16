@@ -4,7 +4,9 @@ import { inventoryAccess } from "@/lib/inventory/access";
 import { isCustomCategory, localBookingInput, type LocalBooking } from "@/lib/inventory/custom-category";
 import { adaptLocalSharedForm } from "@/lib/inventory/local-shared-form";
 import { bookingLines } from "@/lib/inventory/local-equipment";
-import { allocateLocalLines, localAllocationChoices } from "@/lib/inventory/local-allocation";
+import { localHandoffs } from "@/lib/inventory/local-slots";
+import { localCalendarEdit } from "@/lib/inventory/local-calendar-edit";
+import { allocateLocalLines, localAllocationChoices, localEnd } from "@/lib/inventory/local-allocation";
 import { loadLocalBookings } from "@/lib/inventory/local-data-server";
 import { sameLocalPayload } from "@/lib/inventory/local-business";
 import { syncLocalShipping } from "@/lib/inventory/local-shipping-server";
@@ -36,6 +38,7 @@ export async function POST(req: Request) {
       base = { ...app.data.payload, id: body.id, revision: 0, source_application_id: app.data.id };
     }
     let adapted = body;
+    if (!body.calendar && !body.shared_payload) throw Error("最新の予定編集画面から保存してください。");
     const rootId = base?.item_id ?? body.item_id;
     const root = await a.db.from("item_name_master").select("category,is_active").eq("id", rootId).single();
     if (!root.data || !isCustomCategory(root.data.category) || (!root.data.is_active && !base?.revision))
@@ -70,6 +73,11 @@ export async function POST(req: Request) {
       loadLocalBookings(a.db, category),
     ]);
     if (catalog.error || staff.error || stocks.error || plans.error) throw Error("在庫情報を取得できません");
+    if (body.calendar) {
+      if (!base?.revision || body.shared_payload || body.revision !== base.revision)
+        throw Error("予定が変更されています。最新の在庫を確認してください。");
+      adapted = localCalendarEdit(base, body.calendar, staff.data, existing);
+    }
     if (body.shared_payload) {
       if (!base) throw Error("保存済みの申請を取得できません");
       adapted = {
@@ -103,9 +111,14 @@ export async function POST(req: Request) {
       ["start_date", "end_date", "delivery_date", "pickup_date", "occupied_from", "occupied_to"].some(
         (k) => !sameLocalPayload((base as any)[k], (b as any)[k]),
       );
+    if (base && (base.hidden_slots?.length || base.transport?._copy) && body.shared_payload) {
+      const ids = (v: LocalBooking) => bookingLines(v).flatMap((l) => Array(l.quantity).fill(l.item_id));
+      if (!sameLocalPayload(ids(base), ids(b)))
+        throw Error("非表示の予定や延長分の商品構成は、在庫表で該当する機器を選んで変更してください。");
+    }
     const choices = localAllocationChoices(
       lines,
-      body.shared_payload ? undefined : body.equipment_lines,
+      body.shared_payload ? undefined : adapted.equipment_lines,
       !!body.shared_payload,
     );
     if (b.quantity > 5 && b.quantity > (base?.quantity ?? 0))
@@ -122,9 +135,23 @@ export async function POST(req: Request) {
         items,
         existing.filter((row) => row.id !== b.id),
         b.occupied_from ?? b.delivery_date ?? b.start_date,
-        b.occupied_to ?? b.pickup_date ?? b.end_date,
+        localEnd({ ...b, extension_possible: base?.extension_possible }),
+        base?.hidden_slots,
+        { ...b, extension_possible: base?.extension_possible, hidden_slots: base?.hidden_slots },
       );
+    }
+    if (b.equipment_lines.length)
       b.unit_numbers = b.equipment_lines.length === 1 ? b.equipment_lines[0].numbers : [];
+    if (base?.revision && physicalChanged) {
+      const before = localHandoffs(existing);
+      const after = localHandoffs(existing.map((r) => (r.id === b.id ? { ...r, ...b } : r)));
+      for (const [source, slots] of before)
+        for (const [index, child] of slots) {
+          if ((source === b.id || child.id === b.id) && after.get(source)?.get(index)?.id !== child.id)
+            throw Error(
+              "店頭で継続利用する機器があります。番号の変更は「機器番号の入れ替え」からまとめて行ってください。",
+            );
+        }
     }
     const { revision, ...fields } = b;
     const saved = review
@@ -162,29 +189,12 @@ export async function POST(req: Request) {
     );
   }
 }
-export async function DELETE(req: Request) {
-  const a = await inventoryAccess();
-  if ("error" in a) return NextResponse.json({ error: a.error }, { status: a.status });
-  let b;
-  try {
-    b = await req.json();
-    if (typeof b.id !== "string" || !Number.isInteger(b.revision) || b.revision < 1) throw Error();
-  } catch {
-    return NextResponse.json({ error: "予定を選び直してください" }, { status: 400 });
-  }
-  const saved = await a.db
-    .from("inventory_local_bookings")
-    .update({ cancelled_at: new Date().toISOString() })
-    .eq("id", b.id)
-    .eq("revision", b.revision)
-    .is("cancelled_at", null)
-    .select("id");
-  if (saved.error || !saved.data?.length)
-    return NextResponse.json(
-      { error: "取消できませんでした。最新の予定を確認してください" },
-      { status: 409 },
-    );
-  return finish(b.id);
+export function DELETE() {
+  // Old tabs must never turn "予定だけ削除" into a whole-booking cancellation.
+  return NextResponse.json(
+    { error: "削除方法が更新されました。在庫表を開き直して、対象の機器を選び直してください。" },
+    { status: 409 },
+  );
 }
 async function finish(id: string, approvedApplication?: string | null) {
   try {

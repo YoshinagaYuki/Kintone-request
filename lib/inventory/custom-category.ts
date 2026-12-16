@@ -3,7 +3,11 @@ import {validateBillingPreference} from '../billing-preference';
 import {localDetailsInput,localMoneyInput,type LocalDetails} from './local-business';
 import {validDate} from './gantt';
 export const isCustomCategory=(code:string)=>/^custom_[a-f0-9]{32}$/.test(code);
-export type LocalBooking={review_revision?:number;id:string;item_id:string;staff_id:string|null;external_staff_name?:string|null;equipment_lines?:LocalEquipmentLine[];billing_parts?:import('../billing-preference').BillingPart[];transport?:import('./shipping-policy').TransportInput;occupied_from?:string|null;occupied_to?:string|null;store_name:string;quantity:number;start_date:string;end_date:string;delivery_date:string|null;pickup_date:string|null;booking_status:'hold'|'waiting_shipping'|'registered';note:string;revision:number;details?:LocalDetails;rental_amount?:number|null;delivery_fee?:number;billing_month?:string|null;source_application_id?:string|null;cancelled_at?:string|null;unit_numbers?:(number|null)[];invoice_state?:'not_issued'|'invoiced'|'paid';paid_date?:string|null};
+export type LocalTransport=import('./shipping-policy').TransportInput & {
+  _hold_hash?:string;_hold_note?:string;
+  _copy?:{parent:string;fingerprint:string;slots:{item:string;source:number|null;delivery:boolean}[]};
+};
+export type LocalBooking={extension_possible?:boolean;hidden_slots?:number[];last_inventory_action?:string|null;review_revision?:number;id:string;item_id:string;staff_id:string|null;external_staff_name?:string|null;equipment_lines?:LocalEquipmentLine[];billing_parts?:import('../billing-preference').BillingPart[];transport?:LocalTransport;occupied_from?:string|null;occupied_to?:string|null;store_name:string;quantity:number;start_date:string;end_date:string;delivery_date:string|null;pickup_date:string|null;booking_status:'hold'|'waiting_shipping'|'registered';note:string;revision:number;details?:LocalDetails;rental_amount?:number|null;delivery_fee?:number;billing_month?:string|null;source_application_id?:string|null;cancelled_at?:string|null;unit_numbers?:(number|null)[];invoice_state?:'not_issued'|'invoiced'|'paid';paid_date?:string|null};
 export function localBookingInput(body:unknown){
  if(!body||typeof body!=='object')throw Error('入力内容を確認してください');
  const b=body as Record<string,unknown>,uuid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);

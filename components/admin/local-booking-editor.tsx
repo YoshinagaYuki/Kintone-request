@@ -1,46 +1,33 @@
-'use client';
-import {InventoryHoldWorkflow} from './inventory-hold-workflow';
-import {InventoryMemo} from './inventory-memo';
-import {InventoryCaseCancel} from './inventory-case-cancel';
-import {DspHandover,useDspHandover} from './dsp-handover';
-import {useState} from 'react';
-import {useRouter} from 'next/navigation';
-import {AllmightApplyForm} from '../apply/allmight-apply-form';
-import {InventoryShipmentTracking} from './inventory-shipment-tracking';
-import {LocalShippingRetry} from './local-shipping-retry';
-import {LocalConfirmationForm} from './local-confirmation-form';
-import {StaffNameField} from './staff-name-field';
-import {InventoryUnitSelect} from './inventory-unit-select';
-import {InventoryUnitOptionsProvider} from './inventory-unit-options-context';
-import {localSharedInitial} from '@/lib/inventory/local-shared-form';
-import {emptyLocalDetails} from '@/lib/inventory/local-business';
-import {bookingLines} from '@/lib/inventory/local-equipment';
-import {autoEditInventoryDate} from '@/lib/inventory/date-defaults';
-import type {CapacityItem} from '@/lib/inventory/availability';
-import type {InventoryRecord} from '@/lib/inventory/model';
-import type {LocalBooking} from '@/lib/inventory/custom-category';
-export function LocalBookingEditor({version,booking,items,staff,records,category,number,hasNumber,managementNo='',onClose}:{version:number;booking:LocalBooking;items:CapacityItem[];staff:{id:string;name:string}[];records:InventoryRecord[];category:string;number?:number;hasNumber:boolean;managementNo?:string;onClose:()=>void}){
- const router=useRouter(),[b,setB]=useState({...booking,details:{...emptyLocalDetails,...booking.details},equipment_lines:bookingLines(booking).map(l=>({...l,numbers:[...l.numbers]}))}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirm,setConfirm]=useState(false),[full,setFull]=useState(false),[deleting,setDeleting]=useState(false),[manual,setManual]=useState<string[]>([]);
- const dsp=useDspHandover(`local:${b.id}`);
- const row=records.find(r=>r.booking.key==="local:"+booking.id+":"+(number??0))?.booking;
- const selected=Math.min(number??0,b.quantity-1);let cursor=0;const slots=b.equipment_lines.flatMap((l,line)=>Array.from({length:l.quantity},(_,slot)=>({line,slot,item_id:l.item_id,index:cursor++}))),current=slots[selected]??slots[0];
- async function save(cancel=false,shared?:Record<string,unknown>){if(!cancel&&!await dsp.persist())return;setBusy(true);setError('');try{const r=await fetch('/api/admin/inventory/local-bookings',{method:cancel?'DELETE':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(shared?{id:b.id,revision:b.revision,booking_status:b.booking_status,shared_payload:shared}:{...b,unit_numbers:b.equipment_lines.length===1?b.equipment_lines[0].numbers:[]})});const data=await r.json();if(!r.ok)throw Error(data.error);if(data.syncWarning){const fresh=await fetch(`/api/admin/inventory/local-confirmations?key=local:${b.id}`,{cache:'no-store'}).then(r=>r.json());if(fresh.booking)setB({...fresh.booking,details:{...emptyLocalDetails,...fresh.booking.details},equipment_lines:bookingLines(fresh.booking)});throw Error(data.syncWarning);}router.refresh();onClose();}catch(e){setError(e instanceof Error?e.message:'保存できません');if(shared)throw e;}finally{setBusy(false);}}
- if(confirm)return <LocalConfirmationForm bookingKey={`local:${b.id}`} onBack={()=>setConfirm(false)} onCompleteNavigate={onClose}/>;
- if(full)return <AllmightApplyForm formTypeId={category} productOptions={items.map(i=>i.name)} mode="edit" initialValues={localSharedInitial(b,items,staff)} inventory={{equipments:localSharedInitial(b,items,staff).equipments??[],staff,deliveryRequired:!!b.delivery_date,pickupRequired:!!b.pickup_date,onBack:()=>setFull(false),onSubmit:async p=>{await save(false,p);}}}/>;
- const input='mt-1 block w-full rounded-lg border p-2 text-sm';
- function date(key:'start'|'end'|'delivery'|'pickup'|'from'|'to',value:string){const before={start:b.start_date,end:b.end_date,delivery:b.delivery_date??'',pickup:b.pickup_date??'',from:b.occupied_from??b.delivery_date??b.start_date,to:b.occupied_to??b.pickup_date??b.end_date,deliveryRequired:!!b.delivery_date,pickupRequired:!!b.pickup_date},changed=autoEditInventoryDate(before,key,value,manual);if(key==='delivery'||key==='pickup'||key==='from'||key==='to')setManual(v=>[...v,key]);setB({...b,start_date:changed.start,end_date:changed.end,delivery_date:changed.delivery||null,pickup_date:changed.pickup||null,occupied_from:changed.from,occupied_to:changed.to});}
- return <div className="space-y-3"><DspHandover editor={dsp}/>
- <button type="button" onClick={()=>{if(dsp.dirty||dsp.busy){dsp.panel.current?.scrollIntoView({block:'nearest'});setError('DSPへの共有事項を保存してから進んでください。');return;}setFull(true);}} className="mb-3 flex min-h-11 w-full items-center justify-between rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-900"><span>申請内容を修正</span><span>→</span></button>
- {!hasNumber&&<section className="rounded-lg border border-indigo-200 bg-indigo-50 p-3"><p className="text-xs text-indigo-900">同じ案件の商品をまとめて申請し、配送管理への連携後に管理番号を発行します。</p><button onClick={async()=>{if(await dsp.persist())setConfirm(true);}} className="mt-2 min-h-11 rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white">申請情報を入力する</button></section>}
- {slots.length>1&&<details className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 text-xs"><summary className="font-semibold">同じ案件の商品（{slots.length}台）</summary>{slots.map(s=><p key={s.index}>{items.find(i=>i.id===s.item_id)?.name} · {b.equipment_lines[s.line].numbers[s.slot]??'未割当'}号</p>)}</details>}
- <form className="space-y-3" onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={busy} className="space-y-3"><p className="text-xs text-slate-500">変更は元の申請と登録済みの配送管理にも反映します。申請に含まれる機器の日程・店舗は共通です。</p><div className="grid grid-cols-2 gap-3"><label className="text-xs font-medium">貸出する商品<select className={input} value={current.item_id} onChange={e=>{const lines=b.equipment_lines.map(l=>({...l,numbers:[...l.numbers]}));const line=lines[current.line];if(line.quantity===1){line.item_id=e.target.value;line.numbers=[null];}else{line.quantity--;line.numbers.splice(current.slot,1);lines.push({item_id:e.target.value,quantity:1,numbers:[null]});}setB({...b,equipment_lines:lines});}}>{items.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label><InventoryUnitOptionsProvider model={{items,records:records.filter(r=>!r.booking.key?.startsWith(`local:${b.id}:`)),version:0}}><InventoryUnitSelect itemId={current.item_id} from={b.occupied_from??b.delivery_date??b.start_date} to={b.occupied_to??b.pickup_date??b.end_date} value={b.equipment_lines[current.line].numbers[current.slot]??null} onChange={n=>{const lines=b.equipment_lines.map(l=>({...l,numbers:[...l.numbers]}));if(n==='auto'){const occupied=new Set(records.filter(r=>r.itemId===current.item_id&&r.booking.key?.split(':')[1]!==b.id&&r.booking.from<=(b.pickup_date??b.end_date)&&r.booking.to>=(b.delivery_date??b.start_date)).map(r=>r.booking.unitNumber));const item=items.find(i=>i.id===current.item_id),count=item?.schedule?.filter(s=>s.effective_date<=b.start_date).sort((a,b)=>b.effective_date.localeCompare(a.effective_date))[0]?.total_count??item?.total_count??0;n=Array.from({length:count},(_,i)=>i+1).find(v=>!occupied.has(v)&&!lines.filter(l=>l.item_id===current.item_id).some(l=>l.numbers.includes(v)))??null;}lines[current.line].numbers[current.slot]=n;setB({...b,equipment_lines:lines});}}/></InventoryUnitOptionsProvider></div>
- <div className="grid grid-cols-2 gap-3"><StaffNameField value={b.external_staff_name??staff.find(s=>s.id===b.staff_id)?.name??''} external={!!b.external_staff_name} options={staff.map(s=>s.name)} onExternalChange={external=>setB({...b,staff_id:external?null:staff[0]?.id??null,external_staff_name:external?'外部担当者':null})} onChange={name=>setB({...b,staff_id:b.external_staff_name?null:staff.find(s=>s.name===name)?.id??null,external_staff_name:b.external_staff_name?name:null})}/><label className="text-xs">店舗名<input required maxLength={200} className={input} value={b.store_name} onChange={e=>setB({...b,store_name:e.target.value})}/></label></div>
- {hasNumber&&<InventoryShipmentTracking bookingKey={`local:${b.id}`}/>}
- <div className="grid grid-cols-2 gap-3">{(['delivery','pickup']as const).map(kind=><div key={kind}><label className="block text-xs">{kind==='delivery'?'配送':'集荷'}の手配<select className={input} value={b[`${kind}_date`]?b.details?.[`${kind}_arrangement`]??'normal':'none'} onChange={e=>{const required=e.target.value!=='none';setB({...b,[`${kind}_date`]:required?(b[`${kind}_date`]||b[kind==='delivery'?'start_date':'end_date']):null,details:{...b.details,[`${kind}_arrangement`]:e.target.value==='charter'?'charter':'normal'}});}}><option value="normal">通常配送</option><option value="charter">チャーター便</option><option value="none">{kind==='delivery'?'配送なし':'集荷なし'}</option></select></label>{b.details?.[`${kind}_arrangement`]==='charter'&&<label className="mt-2 block text-xs">{kind==='delivery'?'納品':'集荷'}時刻<input type="time" required className={input} value={b.details[`${kind}_time`]} onChange={e=>setB({...b,details:{...b.details,[`${kind}_time`]:e.target.value}})}/></label>}</div>)}</div>
- <p className="text-[11px] text-slate-500">納品日は利用開始の前日、集荷日は利用終了の翌日に自動設定します。各日付は手動で変更でき、変更した日付は保持します。確保期間にはすべての日付を含めてください。</p><div className="grid grid-cols-2 gap-3">{([['start','利用開始',b.start_date],['end','利用終了',b.end_date],['delivery','納品日',b.delivery_date],['pickup','集荷日',b.pickup_date],['from','確保開始（出荷・移動を含む）',b.occupied_from??b.delivery_date??b.start_date],['to','確保終了（返却・点検を含む）',b.occupied_to??b.pickup_date??b.end_date]]as const).map(([key,label,value])=><label key={key} className="text-xs">{label}<input type="date" required={key!=='delivery'&&key!=='pickup'} className={input} value={value??''} onChange={e=>date(key,e.target.value)}/></label>)}</div></fieldset>{error&&<div><p role="alert" className="rounded-lg bg-rose-50 p-2 text-sm text-rose-800">{error}</p>{b.booking_status==='registered'&&<LocalShippingRetry id={b.id}/>}</div>}<div className="flex flex-wrap items-center gap-2 border-t pt-3"><button disabled={busy} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white">{busy?'保存中…':'変更を保存'}</button><button type="button" disabled={busy} className="ml-auto text-xs text-rose-700" onClick={()=>setDeleting(true)}>予定だけ削除</button></div>{deleting&&<div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm"><p>予定を在庫表から除き、配送・集荷を手配不要にします。kintoneの配送レコードは削除せず残します。kintoneからも削除する場合は「案件をキャンセル」を使用してください。</p><button type="button" disabled={busy} onClick={()=>void save(true)} className="mt-2 rounded bg-rose-700 px-3 py-2 text-white">予定だけ削除する</button></div>}</form><InventoryCaseCancel bookingKey={`local:${b.id}:0`} number={managementNo} store={b.store_name} revision={b.revision} disabled={busy} onSaved={onClose}/>
- {row&&<>
-  <InventoryHoldWorkflow booking={row} records={records} version={version} category={category} allowCancel={!hasNumber} onSaved={onClose}/>
-  <InventoryMemo booking={row} version={version} onSaved={onClose}/>
- </>}
- </div>;
+"use client";
+import type { ComponentProps } from "react";
+import type { LocalBooking } from "@/lib/inventory/custom-category";
+import { InventoryBookingEditor } from "./inventory-booking-editor";
+
+type Props = Pick<
+  ComponentProps<typeof InventoryBookingEditor>,
+  "version" | "items" | "staff" | "onClose"
+> & {
+  booking: LocalBooking;
+  category: string;
+  number: number;
+  records: ComponentProps<typeof InventoryBookingEditor>["requests"];
+};
+// Map the clicked machine to the same editor used for all rental schedules.
+export function LocalBookingEditor({ booking, category, number, records, ...props }: Props) {
+  const row = records.find((r) => r.booking.key === `local:${booking.id}:${number}` && !r.deleted);
+  if (!row)
+    return (
+      <p role="alert" className="p-3 text-sm">
+        この機器は在庫表で非表示になっています。「非表示の予定」から元に戻せます。
+      </p>
+    );
+  return (
+    <InventoryBookingEditor
+      {...props}
+      requests={records}
+      itemId={row.itemId}
+      booking={row.booking}
+      local={{ case: booking, category }}
+    />
+  );
 }

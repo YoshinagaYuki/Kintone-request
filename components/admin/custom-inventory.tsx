@@ -64,10 +64,6 @@ export function CustomInventory({
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
   const range = useMemo(() => inventoryRange(initial, today), [initial, today]);
   const byId = useMemo(() => new Map(bookings.map((b) => [b.id, b])), [bookings]);
-  const numbers = useMemo(
-    () => new Map(shippingJobs.map((j) => [j.booking_id, j.management_no])),
-    [shippingJobs],
-  );
   const model = useMemo(() => {
     const stock = new Map(stocks.map((s) => [s.item_id, s]));
     const capacityItems = items.map((i) => ({
@@ -77,7 +73,7 @@ export function CustomInventory({
       schedule: plans.filter((p) => p.item_id === i.id),
     }));
     const records = withHoldDeadlines(localBoardRecords(bookings, staff, shippingJobs, memos), deadlines);
-    return { items: capacityItems, staff, records, allRecords: records, version };
+    return { items: capacityItems, staff, records:records.filter(r=>!r.deleted), allRecords: records, version };
   }, [items, category, stocks, plans, bookings, staff, shippingJobs, memos, deadlines, version]);
 
   const edit = useCallback((key: string) => {
@@ -88,8 +84,7 @@ export function CustomInventory({
   const localEditor = useCallback(
     (key: string, onClose: () => void) => {
       const [, id, slot] = key.split(":"),
-        booking = byId.get(id),
-        managementNo = numbers.get(id) ?? "";
+        booking = byId.get(id);
       if (!booking) return <p role="alert">予定が見つかりません。最新の在庫表をご確認ください。</p>;
       return (
         <LocalBookingEditor
@@ -97,8 +92,6 @@ export function CustomInventory({
           version={model.version}
           booking={booking}
           number={Number(slot) || 0}
-          managementNo={managementNo}
-          hasNumber={!!managementNo}
           items={model.items}
           staff={staff}
           records={model.records}
@@ -107,7 +100,7 @@ export function CustomInventory({
         />
       );
     },
-    [byId, numbers, model, staff, category],
+    [byId,model,staff,category],
   );
   function close() {
     dialog.current?.close();

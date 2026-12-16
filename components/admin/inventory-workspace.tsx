@@ -3,7 +3,8 @@ import{inventoryDisplayGroup,groupedInventoryLanes}from'@/lib/inventory/display-
 import{useEffect,useMemo,useState}from'react';
 import{InventorySyncStatus}from'./inventory-sync-status';
 import{supportsScreen,screenUsage,screenDays,currentStockRows}from'@/lib/inventory/shared-screen';
-import{InventoryProductTabs}from'./inventory-product-tabs';import type{InventoryModel}from'@/lib/inventory/model';import{stockOn}from'@/lib/inventory/board';import{InventoryBoard}from'./inventory-board';import{InventoryControls}from'./inventory-controls';
+import{InventoryProductTabs}from'./inventory-product-tabs';import {InventoryDeleted} from './inventory-deleted';
+import type{InventoryModel}from'@/lib/inventory/model';import{stockOn}from'@/lib/inventory/board';import{InventoryBoard}from'./inventory-board';import{InventoryControls}from'./inventory-controls';
 import {InventoryToolbar} from './inventory-toolbar';
 import type {ReactNode} from 'react';
 export function InventoryWorkspace({model,start,end,dates,product,period,customEnd,today,business,businessName,localEditor}:{
@@ -39,6 +40,7 @@ export function InventoryWorkspace({model,start,end,dates,product,period,customE
  {supportsScreen(selected.name)&&screenOver.length>0&&<p role="alert" className="mb-3 rounded-lg bg-rose-50 p-3 text-xs text-rose-800">背景スクリーンが共通在庫を超える日があります（{screenOver[0].date}ほか）。保有数・貸出予定を確認してください。</p>}
  {selected.is_active===false&&<p className="my-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">削除済みレンタル品の予定です。新しい貸出には選択できません。編集する場合はレンタル品マスタから復元してください。</p>}
  <InventoryBoard localBusiness={localEditor?business:undefined} localEditor={localEditor} key={selected.id} item={selected} items={model.items} dates={dates} anchor={start} lanes={lanes} staff={model.staff} version={model.version} requests={model.allRecords} backgroundDays={backgroundDays}/>
+ <InventoryDeleted version={model.version} records={model.allRecords.filter(r=>r.deleted&&members.some(i=>i.id===r.itemId)&&r.booking.from<=end&&r.booking.to>=start&&!r.booking.awaitingRequestId)}/>
  <details className="my-3 rounded-xl border bg-white p-3">
   <summary className="cursor-pointer text-xs text-slate-600">商品マスタ・関連資料</summary>
   <a className="mt-3 inline-block text-sm text-indigo-700 underline" href={business==='tezukuru'?'/admin/rental-items':'/admin/items'}>商品を追加・編集</a>
