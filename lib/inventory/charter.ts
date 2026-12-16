@@ -1,8 +1,8 @@
 import{isValidTime}from'../allmight-arrangement';
 import type{KintoneRecord}from'../kintone/mapper';
 export type InventoryArrangement={arrangementUpdatedAt?:string;deliveryArrangement?:'normal'|'charter';pickupArrangement?:'normal'|'charter';deliveryTime?:string;pickupTime?:string};
-export function parseInventoryArrangement(v:Record<string,unknown>):InventoryArrangement{
- const result:InventoryArrangement={};for(const kind of ['delivery','pickup']as const){const mode=v[`${kind}Arrangement`],time=v[`${kind}Time`];if(mode===undefined&&time===undefined)continue;if(mode!=='normal'&&mode!=='charter')throw Error('配送・集荷の手配種別を確認してください');if(time!=null&&time!==''&&(typeof time!=='string'||!isValidTime(time)))throw Error('チャーターの時刻はHH:MMで入力してください');if(mode==='charter'&&!time)throw Error(`${kind==='delivery'?'配送':'集荷'}のチャーター時刻を入力してください`);result[`${kind}Arrangement`]=mode;result[`${kind}Time`]=mode==='charter'?String(time).trim():'';}if(result.deliveryArrangement||result.pickupArrangement)result.arrangementUpdatedAt=new Date().toISOString();return result;
+export function parseInventoryArrangement(v:Record<string,unknown>,options:{deferTime?:boolean}={}):InventoryArrangement{
+ const result:InventoryArrangement={};for(const kind of ['delivery','pickup']as const){const mode=v[`${kind}Arrangement`],time=v[`${kind}Time`];if(mode===undefined&&time===undefined)continue;if(mode!=='normal'&&mode!=='charter')throw Error('配送・集荷の手配種別を確認してください');if(time!=null&&time!==''&&(typeof time!=='string'||!isValidTime(time)))throw Error('チャーターの時刻はHH:MMで入力してください');if(mode==='charter'&&!time&&!options.deferTime)throw Error(`${kind==='delivery'?'配送':'集荷'}のチャーター時刻を入力してください`);result[`${kind}Arrangement`]=mode;result[`${kind}Time`]=mode==='charter'?String(time??'').trim():'';}if(result.deliveryArrangement||result.pickupArrangement)result.arrangementUpdatedAt=new Date().toISOString();return result;
 }
 /** Only explicit inventory settings override existing arrangement choices. */
 export function applyInventoryArrangements(record:KintoneRecord,data:Record<string,unknown>){

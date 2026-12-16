@@ -14,11 +14,11 @@ export function shippingConfirmationKey(dates:ShippingBooking,names:string[],val
 }
 export type ShippingPlan={carrier:'seino'|'sagawa'|'jitbox';outboundDays:number|null;returnDays:number|null;dispatch:string;returned:string;from:string;to:string;warnings:string[];unresolved:boolean;nextDispatch:string};
 export const shippingCarrier=(name:string,choice?:TransportInput['carrier'])=>['クレーンゲーム','イライラスティックver.2'].includes(name.normalize('NFKC').replace(/\s/g,''))?'jitbox' as const:choice??'seino';
-export function parseTransport(value:unknown):TransportInput|undefined{
+export function parseTransport(value:unknown,options:{deferTime?:boolean}={}):TransportInput|undefined{
  if(value==null)return undefined;if(typeof value!=='object'||Array.isArray(value))throw Error('配送設定を確認してください');const v=value as Record<string,unknown>;
  if(typeof v.address!=='string'||v.address.length>500||v.returnAddress!=null&&(typeof v.returnAddress!=='string'||v.returnAddress.length>500))throw Error('配送・集荷先住所は500文字以内で入力してください');
  if(v.carrier!=null&&!['seino','sagawa'].includes(v.carrier as string))throw Error('配送会社を選択してください');
- const result:TransportInput={...parseInventoryArrangement(v),address:v.address.trim(),returnAddress:typeof v.returnAddress==='string'?v.returnAddress.trim():undefined,carrier:v.carrier as TransportInput['carrier']};
+ const result:TransportInput={...parseInventoryArrangement(v,options),address:v.address.trim(),returnAddress:typeof v.returnAddress==='string'?v.returnAddress.trim():undefined,carrier:v.carrier as TransportInput['carrier']};
  for(const key of ['outboundDays','returnDays']as const)if(v[key]!=null&&v[key]!==''){if(!Number.isInteger(v[key])||(v[key]as number)<1||(v[key]as number)>30)throw Error('輸送日数は1〜30日で指定してください');result[key]=v[key]as number;}
  for(const key of ['specialArea','confirmed']as const)if(v[key]!=null){if(typeof v[key]!=='boolean')throw Error('配送確認の選択内容を確認してください');result[key]=v[key]as boolean;}return result;
 }

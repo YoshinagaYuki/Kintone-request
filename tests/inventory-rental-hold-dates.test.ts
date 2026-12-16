@@ -1,0 +1,9 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {rentalHoldDates,rentalHoldError} from '../lib/inventory/rental-hold-dates';
+import {parseTransport} from '../lib/inventory/shipping-policy';
+import {holdBatchInput} from '../lib/inventory/operations';
+const rental={delivery:'2026-12-20',pickup:'2026-12-20'},blank={delivery:'',pickup:''};
+test('one day rental reserves previous delivery day and next collection day',()=>{const d=rentalHoldDates(rental,blank);assert.deepEqual([d.start,d.end,d.delivery,d.pickup,d.from,d.to],['2026-12-20','2026-12-20','2026-12-19','2026-12-21','2026-12-19','2026-12-21']);assert.equal(rentalHoldError(d),'');});
+test('manual shipping stays independent when rental dates change, including same day',()=>{const d=rentalHoldDates(rental,{delivery:'2026-12-20',pickup:'2026-12-24'},['delivery','pickup']);assert.equal(d.start,'2026-12-20');assert.equal(d.end,'2026-12-20');assert.equal(d.pickup,'2026-12-24');assert.equal(rentalHoldError(d),'');assert.match(rentalHoldError(rentalHoldDates(rental,{delivery:'2026-12-21',pickup:''},['delivery'])),/以前/);assert.match(rentalHoldError(rentalHoldDates(rental,{delivery:'',pickup:''},['delivery'])),/入力/);});
+test('charter times may be deferred only when explicitly creating a hold',()=>{const transport={address:'',deliveryArrangement:'charter',pickupArrangement:'charter'};assert.equal(parseTransport(transport,{deferTime:true})?.deliveryTime,'');assert.throws(()=>parseTransport(transport),/時刻/);assert.throws(()=>parseTransport({...transport,deliveryTime:'25:00'},{deferTime:true}),/HH:MM/);const id='11111111-1111-4111-8111-111111111111';const input=holdBatchInput({...rentalHoldDates(rental,blank),batch_id:id,staff_id:id,store_name:'店舗',note:'',transport,lines:[{item_id:id,quantity:1,numbers:['auto']}]});assert.equal(input.patch.transport?.deliveryArrangement,'charter');assert.equal(input.patch.transport?.deliveryTime,'');});
