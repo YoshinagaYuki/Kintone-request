@@ -1,4 +1,5 @@
 "use client";
+import { applicantMode } from "@/lib/inventory/applicant-mode";
 import {RegisteredEditRetry} from "./registered-edit-retry";
 import {StaffNameField} from "../admin/staff-name-field";
 import {BillingPreferenceFields} from './billing-preference-fields';
@@ -88,6 +89,7 @@ export type TezukuruInitialValues = {
   monthlyBilling?: boolean;
   approvedDeliveryFee?: string;
   approvedRentalFee?: string;
+  operatorName?: string;
   applicantName?: string;
   skipApplicantContact?: boolean;
   applicantPhone?: string;
@@ -161,12 +163,10 @@ export function ApplyForm({
   const router = useRouter();
   const pathname=usePathname();
   const iv = initialValues ?? {};
-  const [skipApplicantContact,setSkipApplicantContact]=useState(!!iv.skipApplicantContact);
   const deliveryRequired=inventory?.deliveryRequired??shippingRequirements?.deliveryRequired??true;
   const pickupRequired=inventory?.pickupRequired??shippingRequirements?.pickupRequired??true;
   const optionalShippingDetails=!!inventory || mode === "edit";
-  const canSkipApplicantContact=!!inventory || (mode === "edit" && !!iv.skipApplicantContact);
-  const omitApplicantContact=canSkipApplicantContact && skipApplicantContact;
+  const { operator, omitApplicantContact } = applicantMode(iv, !!inventory, mode === "edit");
   const[rentalItems,setRentalItems]=useState<RentalDraft[]>(iv.rentalItems??[]);
   const fieldPrefix = useId();
   const fieldId = (name: string) => `${fieldPrefix}-${name}`;
@@ -281,7 +281,7 @@ export function ApplyForm({
     if (!selected) errs.push("申請種別を選択してください。");
 
     // 入力者情報
-    if (!applicantName.trim()) errs.push("入力者氏名を入力してください。");
+    if (!(operator || applicantName).trim()) errs.push("入力者氏名を入力してください。");
     if (!omitApplicantContact && !applicantPhone.trim()) errs.push("入力者電話番号を入力してください。");
     const emailRecipients=parseEmailRecipients(applicantEmail);
     if(!omitApplicantContact && !emailRecipients.ok)errs.push(emailRecipients.error);
@@ -412,7 +412,7 @@ export function ApplyForm({
       raw_text: rawText,
       structured: true,
       ...(isTezukuru?{event_start:eventStart,event_end:eventEnd,...(mode==="edit"?{separate_shipping_dates:true}:{})}:{}),
-      applicant_name: applicantName.trim(),
+      applicant_name: (operator || applicantName).trim(),
       skip_applicant_contact: omitApplicantContact,
       applicant_phone: omitApplicantContact ? "" : applicantPhone.trim(),
       applicant_email: omitApplicantContact ? "" : applicantEmail.trim(),
@@ -504,7 +504,7 @@ export function ApplyForm({
   const req = <span className="text-red-600">*</span>;
   const filledProductCount = validProducts(products).length;
 
-  const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,skipApplicantContact,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
+  const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
     <form onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/>
@@ -583,7 +583,12 @@ export function ApplyForm({
           <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
             <h2 className="text-sm font-semibold text-gray-800">入力者情報</h2>
             <div className="mt-3 space-y-3">
-              <div>
+              {operator ? (
+              <div className="text-sm text-slate-700">
+                <p className="break-all font-medium">入力者　{operator}</p>
+                <p className="mt-1 text-xs leading-5 text-slate-500">社内で直接本登録します。担当者確認・追加承認を省略し、申請・承認完了メールは送信しません。</p>
+              </div>
+            ) : (<div>
                 <label htmlFor={fieldId("applicantName")} className={labelClass}>氏名 {req}</label>
                 <input
                   type="text"
@@ -594,8 +599,7 @@ export function ApplyForm({
                   placeholder="山田 太郎"
                   className={inputClass}
                 />
-              </div>
-              {canSkipApplicantContact && <label className="flex min-h-11 items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm"><input type="checkbox" checked={omitApplicantContact} onChange={e=>setSkipApplicantContact(e.target.checked)} className="mt-0.5 h-5 !min-h-0 w-5 shrink-0"/><span>社内で本登録するため、電話番号・メールアドレスの入力を省略する<span className="mt-1 block text-xs text-slate-600">担当者への確認・追加承認を省略し、入力後そのまま本登録します。申請・承認完了メールは送信されません。配送先の連絡先・伝票番号連絡先は別途入力してください。</span></span></label>}
+              </div>)}
               {!omitApplicantContact && <>
               <div>
                 <label htmlFor={fieldId("applicantPhone")} className={labelClass}>電話番号 {req}</label>

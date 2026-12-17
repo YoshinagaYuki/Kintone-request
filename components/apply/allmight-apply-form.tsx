@@ -1,4 +1,5 @@
 "use client";
+import { applicantMode } from "@/lib/inventory/applicant-mode";
 import {MonthlyBillingManager} from "../admin/monthly-billing-manager";
 import {ApprovalFeeFields} from "../admin/approval-fee-fields";
 import {RegisteredEditRetry} from "./registered-edit-retry";
@@ -39,6 +40,7 @@ const BILLING_MONTHS = Array.from({ length: 12 }, (_, i) => `${i + 1}月分`);
 /** 編集モードの初期値(申請詳細から parsed_data + 申請者情報を詰めて渡す) */
 export type AllmightInitialValues = {
   monthlyBilling?:boolean;approvedDeliveryFee?:string;approvedRentalFee?:string;
+  operatorName?: string;
   applicantName?: string;
   skipApplicantContact?: boolean;
   applicantPhone?: string;
@@ -106,10 +108,8 @@ export function AllmightApplyForm({
   const router = useRouter();
   const pathname=usePathname();
   const iv = initialValues ?? {};
-  const [skipApplicantContact,setSkipApplicantContact]=useState(!!iv.skipApplicantContact);
   const optionalShippingDetails=!!inventory || mode === "edit";
-  const canSkipApplicantContact=!!inventory || (mode === "edit" && !!iv.skipApplicantContact);
-  const omitApplicantContact=canSkipApplicantContact && skipApplicantContact;
+  const { operator, omitApplicantContact } = applicantMode(iv, !!inventory, mode === "edit");
 
   // 入力者情報
   const fieldPrefix = useId();
@@ -217,7 +217,7 @@ export function AllmightApplyForm({
 
   function validate(): string[] {
     const errs: string[] = [];
-    if (!applicantName.trim()) errs.push("入力者氏名を入力してください。");
+    if (!(operator || applicantName).trim()) errs.push("入力者氏名を入力してください。");
     if (!omitApplicantContact && !applicantPhone.trim()) errs.push("入力者電話番号を入力してください。");
     const emailRecipients=parseEmailRecipients(applicantEmail);
     if(!omitApplicantContact && !emailRecipients.ok)errs.push(emailRecipients.error);
@@ -317,7 +317,7 @@ export function AllmightApplyForm({
       form_type_id: formTypeId,
       raw_text: rawText,
       structured: true,
-      applicant_name: applicantName.trim(),
+      applicant_name: (operator || applicantName).trim(),
       skip_applicant_contact: omitApplicantContact,
       applicant_phone: omitApplicantContact ? "" : applicantPhone.trim(),
       applicant_email: omitApplicantContact ? "" : applicantEmail.trim(),
@@ -377,7 +377,7 @@ export function AllmightApplyForm({
   const req = <span className="text-red-600">*</span>;
   const filledCount = validEquipments(effectiveEquipments).length;
 
-  const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,skipApplicantContact,applicantName,applicantPhone,applicantEmail,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,skipApplicantContact:setSkipApplicantContact,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
+  const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,applicantName,applicantPhone,applicantEmail,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
     <form onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting||!!savedEditJob} className="min-w-0 space-y-6">{mode==='edit'&&!inventory&&iv.monthlyBilling&&requestId&&<MonthlyBillingManager requestId={requestId}/>} {mode==='edit'&&!inventory&&!iv.monthlyBilling&&<ApprovalFeeFields delivery={approvedDeliveryFee} rental={approvedRentalFee} onDelivery={setApprovedDeliveryFee} onRental={setApprovedRentalFee}/>}
@@ -412,11 +412,15 @@ export function AllmightApplyForm({
       <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
         <h2 className="text-sm font-semibold text-gray-800">入力者情報</h2>
         <div className="mt-3 space-y-3">
-          <div>
+          {operator ? (
+              <div className="text-sm text-slate-700">
+                <p className="break-all font-medium">入力者　{operator}</p>
+                <p className="mt-1 text-xs leading-5 text-slate-500">社内で直接本登録します。担当者確認・追加承認を省略し、申請・承認完了メールは送信しません。</p>
+              </div>
+            ) : (<div>
             <label htmlFor={fieldId("applicantName")} className={labelClass}>氏名 {req}</label>
             <input type="text" id={fieldId("applicantName")} value={applicantName} onChange={(e) => setApplicantName(e.target.value)} maxLength={100} autoComplete="name" placeholder="山田 太郎" className={inputClass} />
-          </div>
-          {canSkipApplicantContact && <label className="flex min-h-11 items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm"><input type="checkbox" checked={omitApplicantContact} onChange={e=>setSkipApplicantContact(e.target.checked)} className="mt-0.5 h-5 !min-h-0 w-5 shrink-0"/><span>社内で本登録するため、電話番号・メールアドレスの入力を省略する<span className="mt-1 block text-xs text-slate-600">担当者への確認・追加承認を省略し、入力後そのまま本登録します。申請・承認完了メールは送信されません。配送先の連絡先・伝票番号連絡先は別途入力してください。</span></span></label>}
+          </div>)}
               {!omitApplicantContact && <>
               <div>
             <label htmlFor={fieldId("applicantPhone")} className={labelClass}>電話番号 {req}</label>

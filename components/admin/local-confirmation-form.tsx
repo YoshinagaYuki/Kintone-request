@@ -13,6 +13,7 @@ import { localSharedInitial } from "@/lib/inventory/local-shared-form";
 import { bookingLines } from "@/lib/inventory/local-equipment";
 import type { LocalBooking } from "@/lib/inventory/custom-category";
 type Data = {
+  operatorName?: string;
   booking: LocalBooking;
   items: { id: string; name: string }[];
   staff: { id: string; name: string }[];
@@ -125,7 +126,11 @@ export function LocalConfirmationForm({
         draftBaseline={String(data.booking.revision || data.booking.review_revision || 0)}
         formTypeId={data.category}
         productOptions={data.items.map((i) => i.name)}
-        initialValues={iv}
+        initialValues={{
+          ...iv,
+          operatorName: !applicationData && !editRequest && !data.booking.source_application_id &&
+            iv.skipApplicantContact ? data.operatorName : undefined,
+        }}
         inventory={{
           equipments,
           editRequest,
