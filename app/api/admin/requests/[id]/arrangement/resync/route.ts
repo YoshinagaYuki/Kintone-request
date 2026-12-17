@@ -64,7 +64,7 @@ async function POSTHandler(
 
   // 担当事業にオールマイト(この申請の form_type_id)を含む管理者のみ
   const { data: biz } = await admin
-    .from("admin_user_businesses")
+    .from("admin_business_access")
     .select("form_type_id")
     .eq("admin_user_id", me!.id)
     .eq("form_type_id", request.form_type_id as string)

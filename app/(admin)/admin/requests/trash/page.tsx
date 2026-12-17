@@ -32,7 +32,7 @@ function fmt(iso: string | null): string {
 
 /**
  * ゴミ箱(削除済み申請の一覧・復元)。
- * ・担当事業(admin_user_businesses)の削除済み申請のみ表示・復元可能。
+ * ・担当事業(admin_business_access)の削除済み申請のみ表示・復元可能。
  * ・復元は RestoreButton → POST /api/admin/requests/[id]/restore(サーバーで権限・原子性を担保)。
  */
 export default async function TrashPage() {
@@ -42,8 +42,8 @@ export default async function TrashPage() {
 
   if (!isActiveAdmin(me)) return <main role="alert">管理者としてログインしてください。</main>;
   const [native,local,removed] = await Promise.all([
-    admin.from("admin_user_businesses").select("form_type_id").eq("admin_user_id",me.id),
-    admin.from("admin_user_categories").select("category").eq("admin_user_id",me.id),
+    admin.from("admin_business_access").select("form_type_id").eq("admin_user_id",me.id),
+    admin.from("admin_category_access").select("category").eq("admin_user_id",me.id),
     admin.from("rental_request_index")
       .select("id,management_no,created_at,deleted_at,deleted_by,applicant_name,form_type_id,form_type_name,category")
       .not("deleted_at","is",null).order("deleted_at",{ascending:false}).limit(200)

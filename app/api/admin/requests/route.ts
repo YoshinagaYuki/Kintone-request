@@ -12,7 +12,7 @@ import {splitRequestKeys} from "@/lib/rental-requests";
  *
  * 【仕様】
  * ・物理削除は廃止。requests.deleted_at を設定する論理削除(履歴は保持される)。
- * ・担当事業(admin_user_businesses)の申請のみ削除可。対象外はスキップ。
+ * ・担当事業(admin_business_access)の申請のみ削除可。対象外はスキップ。
  * ・削除と履歴(action='deleted')は RPC で原子的に実行(soft_delete_request)。
  * ・承認・採番・kintone登録・通知・メールには一切触れない。
  */
@@ -48,7 +48,7 @@ async function DELETEHandler(req: NextRequest) {
 
   // 担当事業(この管理者が操作できる form_type_id の集合)
   const { data: bizRows } = await admin
-    .from("admin_user_businesses")
+    .from("admin_business_access")
     .select("form_type_id")
     .eq("admin_user_id", me!.id);
   const allowedForms = (bizRows ?? []).map((r) => r.form_type_id as string);

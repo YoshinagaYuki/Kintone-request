@@ -59,14 +59,14 @@ export async function PATCH(
 
   // 状態変更
   if (body.status === "disabled" || body.status === "active") {
+    if (isProtectedMaster(target) && !isMaster(me)) {
+      return NextResponse.json({ error: "マスターの停止・再開はマスターのみ可能です" }, { status: 403 });
+    }
     if (body.status === "disabled") {
       if (target.auth_user_id === me!.auth_user_id) {
         return NextResponse.json({ error: "自分自身は停止できません" }, { status: 400 });
       }
       if (target.role === "master") {
-        if (me!.role !== "master") {
-          return NextResponse.json({ error: "master の停止は master のみ可能です" }, { status: 403 });
-        }
         if ((await countActiveMasters(admin, target.id)) === 0) {
           return NextResponse.json(
             { error: "最後の master は停止できません" },
@@ -83,7 +83,7 @@ export async function PATCH(
   }
 
   // 権限(role)の変更は一切許可しない。
-  // マスターは指定2名で固定(昇格・降格ともに禁止)。クライアントが role を送っても拒否する。
+  // マスターは指定アカウントに固定(昇格・降格ともに禁止)。クライアントが role を送っても拒否する。
   if (typeof body.role === "string") {
     return NextResponse.json(
       { error: "権限(マスター/管理者)の変更はできません" },
@@ -108,7 +108,7 @@ export async function PATCH(
   const wantsNotify =
     typeof body.push_notify_enabled === "boolean" ||
     typeof body.email_notify_enabled === "boolean";
-  if ((wantsBusiness || wantsNotify) && me!.role !== "master") {
+  if ((wantsBusiness || wantsNotify) && !isMaster(me)) {
     return NextResponse.json(
       { error: "担当事業・通知設定の変更は master のみ可能です" },
       { status: 403 }

@@ -21,7 +21,7 @@ export const POST=withInventorySheetPush(async(req:NextRequest)=>{
   const app=items.data[0].category==='allmight'?10:items.data[0].category==='tezukuru'?49:0;
   const form=await db.from('form_types').select('id').eq('kintone_app_id',app).single();
   if(form.error)throw Error('商品の事業設定を確認してください');
-  const grant=await db.from('admin_user_businesses').select('admin_user_id').eq('admin_user_id',access.admin.id).eq('form_type_id',form.data.id).maybeSingle();
+  const grant=await db.from('admin_business_access').select('admin_user_id').eq('admin_user_id',access.admin.id).eq('form_type_id',form.data.id).maybeSingle();
   if(grant.error||!grant.data)return NextResponse.json({error:'この事業の管理権限が必要です'},{status:403});
   const keys=holdWorkflowKeys(records);
   if(body.cancel)for(const key of keys)await assertCopySourceEditable(db,key);

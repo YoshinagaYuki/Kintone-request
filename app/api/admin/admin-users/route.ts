@@ -5,6 +5,8 @@ import {
   loadAdminBusinessAssignments,
   getCurrentAdmin,
   isActiveAdmin,
+  isMaster,
+  isProtectedMaster,
   recordAdminAudit,
   findInvalidFormTypeIds,
   setAdminBusinessAndNotify,
@@ -38,6 +40,8 @@ export async function GET() {
   }
   const users = (data ?? []).map((u) => ({
     ...u,
+    protectedMaster: isProtectedMaster(u),
+    allBusinesses: isMaster(u),
     form_type_ids: byAdmin.get(u.id as string) ?? [],
   }));
   return NextResponse.json({ users });
@@ -46,7 +50,7 @@ export async function GET() {
 /**
  * 管理者の招待(active管理者のみ)。レンタル専用の招待メールを送信し、
  * 本人がリンク先(/auth/set-password)で自分でパスワードを設定する。
- * master 権限の付与は master のみ可能。
+ * 招待でマスター権限は付与しない。
  */
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
@@ -77,7 +81,7 @@ export async function POST(req: NextRequest) {
   if (!EMAIL_RE.test(email)) {
     return NextResponse.json({ error: "メールアドレスの形式が正しくありません" }, { status: 400 });
   }
-  // 新規招待の権限は常に一般管理者(admin)に固定。master 付与は不可(マスターは指定2名で固定)。
+  // 新規招待の権限は常に一般管理者(admin)に固定。master 付与は不可(マスターは指定アカウントに固定)。
   if (body.role === "master") {
     return NextResponse.json(
       { error: "マスター権限を付与することはできません(新規は一般管理者で固定)" },
@@ -91,7 +95,7 @@ export async function POST(req: NextRequest) {
     Array.isArray(body.form_type_ids) ||
     typeof body.push_notify_enabled === "boolean" ||
     typeof body.email_notify_enabled === "boolean";
-  if (wantsBusinessOrNotify && me!.role !== "master") {
+  if (wantsBusinessOrNotify && !isMaster(me)) {
     return NextResponse.json(
       { error: "担当事業・通知設定の変更は master のみ可能です" },
       { status: 403 }

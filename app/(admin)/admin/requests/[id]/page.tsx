@@ -178,7 +178,7 @@ export default async function RequestDetailPage({
     isShippingBusiness && !request.deleted_at ? service.from("dsp_request_messages").select("message").eq("request_id",id).maybeSingle() : null,
     supabase.from("request_histories").select("id, action, actor, detail, created_at").eq("request_id",id)
       .order("created_at",{ascending:true}).order("id",{ascending:true}),
-    isActiveAdmin(me) ? service.from("admin_user_businesses").select("form_type_id")
+    isActiveAdmin(me) ? service.from("admin_business_access").select("form_type_id")
     .eq("admin_user_id",me.id).eq("form_type_id",request.form_type_id).maybeSingle() : null,
     usesRentalPlan
     ? supabase

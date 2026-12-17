@@ -33,7 +33,7 @@ export const maxDuration=60;
 async function formConfig(db:ReturnType<typeof createAdminClient>,adminId:string,tezu=false){
  const f=await db.from('form_types').select('id,name,version,parser_config,field_mapping').eq('kintone_app_id',tezu?49:10).single();
  if(f.error||!isKintoneReady(f.data.field_mapping))throw Error('この事業の申請設定を確認してください');
- const grant=await db.from('admin_user_businesses').select('admin_user_id').eq('admin_user_id',adminId).eq('form_type_id',f.data.id).maybeSingle();
+ const grant=await db.from('admin_business_access').select('admin_user_id').eq('admin_user_id',adminId).eq('form_type_id',f.data.id).maybeSingle();
  if(grant.error||!grant.data)throw Error('この事業の管理権限が必要です');return f.data;
 }
 export async function GET(req:NextRequest){const a=await inventoryAccess();if('error'in a)return NextResponse.json({error:a.error},{status:a.status});try{

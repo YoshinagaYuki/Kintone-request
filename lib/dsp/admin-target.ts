@@ -65,7 +65,7 @@ export async function messageTarget(db: ServiceDb, admin: AdminUser, key: unknow
       isMaster(admin)
         ? null
         : db
-            .from("admin_user_categories")
+            .from("admin_category_access")
             .select("category")
             .eq("admin_user_id", adminId)
             .eq("category", category)
@@ -89,10 +89,10 @@ export async function messageTarget(db: ServiceDb, admin: AdminUser, key: unknow
   if (![10, 49].includes(app)) return null;
   if (!isMaster(admin)) {
     const grant = await db
-      .from("admin_user_businesses")
-      .select("form_types!inner(kintone_app_id)")
+      .from("admin_business_access")
+      .select("kintone_app_id")
       .eq("admin_user_id", adminId)
-      .eq("form_types.kintone_app_id", app)
+      .eq("kintone_app_id", app)
       .limit(1);
     if (grant.error) throw Error();
     if (!grant.data?.length) return null;

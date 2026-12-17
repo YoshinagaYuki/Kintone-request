@@ -49,10 +49,10 @@ export async function GET(req: NextRequest) {
     const adminId = access.admin.id;
     if (!isMaster(access.admin)) {
       const grant = await db
-        .from("admin_user_businesses")
-        .select("form_types!inner(kintone_app_id)")
+        .from("admin_business_access")
+        .select("kintone_app_id")
         .eq("admin_user_id", adminId)
-        .eq("form_types.kintone_app_id", app)
+        .eq("kintone_app_id", app)
         .limit(1);
       if (grant.error || !grant.data?.length)
         return response({ error: "この事業の追跡情報を確認する権限がありません" }, 403);

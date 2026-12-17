@@ -83,7 +83,7 @@ export default async function RequestEditPage({
   let canEdit = false;
   if (me && me.status === "active") {
     const { data: biz } = await admin
-      .from("admin_user_businesses")
+      .from("admin_business_access")
       .select("form_type_id")
       .eq("admin_user_id", me.id)
       .eq("form_type_id", data.form_type_id as string)

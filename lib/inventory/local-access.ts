@@ -8,7 +8,7 @@ export async function canManageCategory(admin: AdminUser | null, category: strin
   const id = admin.id;
   if (isMaster(admin)) return true;
   const allowed = await createAdminClient()
-    .from("admin_user_categories")
+    .from("admin_category_access")
     .select("category")
     .eq("admin_user_id", id)
     .eq("category", category)

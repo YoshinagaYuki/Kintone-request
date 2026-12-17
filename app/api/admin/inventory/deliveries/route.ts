@@ -12,7 +12,7 @@ import type { InventoryBusiness } from '@/lib/inventory/business';
 export const maxDuration=120;
 const response = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 async function allowed(adminId: string, business: InventoryBusiness) {
-  const result = await createAdminClient().from('admin_user_businesses').select('form_types!inner(kintone_app_id)').eq('admin_user_id', adminId).eq('form_types.kintone_app_id', business === 'allmight' ? 10 : 49).limit(1);
+  const result = await createAdminClient().from('admin_business_access').select('kintone_app_id').eq('admin_user_id', adminId).eq('kintone_app_id', business === 'allmight' ? 10 : 49).limit(1);
   if (result.error) throw Error('担当事業の確認に失敗しました。');
   return !!result.data?.length;
 }

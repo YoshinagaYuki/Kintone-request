@@ -6,7 +6,7 @@ import {
   type AdminUserRow,
   type BusinessOption,
 } from "@/components/admin/admin-users-manager";
-import { getCurrentAdmin, isActiveAdmin, loadAdminBusinessAssignments } from "@/lib/admin-users";
+import { getCurrentAdmin, isActiveAdmin, isMaster, isProtectedMaster, loadAdminBusinessAssignments } from "@/lib/admin-users";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +40,8 @@ export default async function AdminUsersPage() {
     email: u.email as string,
     display_name: u.display_name as string,
     role: u.role as AdminUserRow["role"],
+    protectedMaster: isProtectedMaster(u),
+    allBusinesses: isMaster(u),
     status: u.status as AdminUserRow["status"],
     invited_at: (u.invited_at as string | null) ?? null,
     activated_at: (u.activated_at as string | null) ?? null,
@@ -72,7 +74,7 @@ export default async function AdminUsersPage() {
         users={adminUsers}
         businessOptions={businessOptions}
         currentAuthUserId={me?.auth_user_id ?? ""}
-        currentRole={me?.role ?? "admin"}
+        currentRole={isMaster(me) ? "master" : "admin"}
       />
     </main>
   );

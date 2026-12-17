@@ -6,6 +6,6 @@ export async function canManageInventoryRequest(db: SupabaseClient, requestId: s
     db.from("requests").select("form_type_id,form_types!inner(kintone_app_id)").eq("id", requestId).in("form_types.kintone_app_id", [...apps]).maybeSingle(),
   ]);
   if (admin.error || request.error || !admin.data || !request.data) return false;
-  const assigned = await db.from("admin_user_businesses").select("form_type_id").eq("admin_user_id", admin.data.id).eq("form_type_id", request.data.form_type_id).maybeSingle();
+  const assigned = await db.from("admin_business_access").select("form_type_id").eq("admin_user_id", admin.data.id).eq("form_type_id", request.data.form_type_id).maybeSingle();
   return !assigned.error && !!assigned.data;
 }

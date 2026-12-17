@@ -9,7 +9,7 @@ import { getCurrentAdmin, isActiveAdmin, isMaster } from "@/lib/admin-users";
  * 削除済み申請の復元(ゴミ箱→通常一覧)。管理者のみ。
  *
  * 【安全対策】
- * ・利用中かつ担当事業(admin_user_businesses)の管理者のみ復元可。
+ * ・利用中かつ担当事業(admin_business_access)の管理者のみ復元可。
  * ・復元 + 履歴(action='restored')を RPC で原子的に実行(restore_request)。
  * ・復元は deleted_at を NULL に戻すだけ。kintone 再登録・配送再連携・メール再送は行わない。
  *   management_no / kintone_record_id / status は保持(重複レコードを作らない)。
@@ -46,7 +46,7 @@ async function POSTHandler(
 
   // 担当事業チェック
   const { data: biz } = await admin
-    .from("admin_user_businesses")
+    .from("admin_business_access")
     .select("form_type_id")
     .eq("admin_user_id", me!.id)
     .eq("form_type_id", request.form_type_id as string)

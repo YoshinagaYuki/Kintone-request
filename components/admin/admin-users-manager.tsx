@@ -10,6 +10,8 @@ export type AdminUserRow = {
   email: string;
   display_name: string;
   role: "admin" | "master";
+  protectedMaster: boolean;
+  allBusinesses: boolean;
   status: "invited" | "active" | "disabled";
   invited_at: string | null;
   activated_at: string | null;
@@ -37,12 +39,6 @@ const ROLE_LABEL: Record<AdminUserRow["role"], string> = {
   admin: "管理者",
   master: "マスター",
 };
-
-// 固定マスターのメール(UI表示判定用。サーバー側でも必ず検証する)
-const MASTER_EMAILS = ["y-yoshinaga@unity-corp.jp", "m-furuki@unity-corp.jp"];
-function isMasterEmailClient(email: string): boolean {
-  return MASTER_EMAILS.includes((email ?? "").trim().toLowerCase());
-}
 
 export function AdminUsersManager({
   users,
@@ -241,6 +237,7 @@ export function AdminUsersManager({
             {filtered.map((u) => {
               const isSelf = u.auth_user_id === currentAuthUserId;
               const protectMaster = isLastActiveMaster(u);
+              const canChangeStatus = !u.protectedMaster || currentRole === "master";
               return (
                 <tr role="row" key={u.id} className={u.status === "disabled" ? "bg-gray-50 text-gray-400" : ""}>
                   {/* 氏名 / メール */}
@@ -275,18 +272,23 @@ export function AdminUsersManager({
                     )}
                   </div></td>
 
-                  {/* 権限(表示のみ。マスターは指定2名で固定・変更不可) */}
+                  {/* 権限(表示のみ。マスターは指定アカウントに固定・変更不可) */}
                   <td role="cell" data-label="権限" className="px-4 py-2"><div className="management-cell-content">{ROLE_LABEL[u.role]}</div></td>
 
                   {/* 担当事業 */}
                   <td role="cell" data-label="担当事業" className="px-4 py-2 text-xs"><div className="management-cell-content">
-                    {businessLabels(u.form_type_ids)}
+                    {u.allBusinesses ? (
+                      <>
+                        <span className="font-semibold text-indigo-700">全事業を操作可能</span>
+                        <div className="mt-1 text-gray-500">通知対象　{businessLabels(u.form_type_ids)}</div>
+                      </>
+                    ) : businessLabels(u.form_type_ids)}
                     {currentRole === "master" && (
                       <button
                         onClick={() => setBizEditUser(u)}
                         className="ml-2 font-normal text-blue-600 hover:underline"
                       >
-                        編集
+                        {u.allBusinesses ? "通知を編集" : "編集"}
                       </button>
                     )}
                   </div></td>
@@ -344,23 +346,23 @@ export function AdminUsersManager({
                     {u.status === "disabled" ? (
                       <button
                         onClick={() => call(`/api/admin/admin-users/${u.id}`, "PATCH", { status: "active" }, "利用を再開しました。")}
-                        disabled={busy}
-                        className="font-medium text-green-700 hover:underline"
+                        disabled={busy || !canChangeStatus}
+                        className="font-medium text-green-700 hover:underline disabled:text-gray-300"
                       >
                         利用再開
                       </button>
                     ) : (
                       <button
                         onClick={() => call(`/api/admin/admin-users/${u.id}`, "PATCH", { status: "disabled" }, "利用を停止しました。")}
-                        disabled={busy || isSelf || protectMaster}
-                        title={isSelf ? "自分自身は停止できません" : protectMaster ? "最後のマスターは停止できません" : undefined}
+                        disabled={busy || isSelf || protectMaster || !canChangeStatus}
+                        title={!canChangeStatus ? "マスターの停止はマスターのみ可能です" : isSelf ? "自分自身は停止できません" : protectMaster ? "最後のマスターは停止できません" : undefined}
                         className="font-medium text-red-600 hover:underline disabled:text-gray-300 disabled:no-underline"
                       >
                         利用停止
                       </button>
                     )}
                     {/* 削除: マスターのみ表示、かつ対象が一般管理者(マスターは削除不可) */}
-                    {currentRole === "master" && u.role !== "master" && !isMasterEmailClient(u.email) && (
+                    {currentRole === "master" && !u.protectedMaster && (
                       <button
                         onClick={() => setDeleteTarget(u)}
                         disabled={busy}
@@ -535,7 +537,10 @@ function BizNotifyDialog({
         <p className="mt-1 text-xs text-gray-500">{user.display_name || user.email}</p>
 
         <fieldset className="mt-4">
-          <legend className="text-sm font-medium text-gray-700">担当事業</legend>
+          <legend className="text-sm font-medium text-gray-700">{user.allBusinesses ? "通知を受け取る事業" : "担当事業"}</legend>
+          {user.allBusinesses && (
+            <p className="mt-1 text-xs text-indigo-700">マスターは全事業を操作できます。チェックを外すとその事業の通知だけが止まります。</p>
+          )}
           <div className="mt-2 space-y-1.5">
             {businessOptions.map((b) => (
               <label key={b.id} className="flex items-center gap-2 text-sm">
@@ -659,7 +664,7 @@ function InviteDialog({
               一般管理者(固定)
             </p>
             <p className="mt-1 text-xs text-gray-500">
-              マスターは指定2名で固定のため、新規はすべて一般管理者として招待されます。
+              マスターは指定アカウントに固定のため、新規はすべて一般管理者として招待されます。
             </p>
           </div>
 
