@@ -31,10 +31,10 @@ function formatDateTime(iso: string): string {
   });
 }
 
-const CONFIRM_MESSAGE =
-  "選択した申請をゴミ箱に移動しますか？ ゴミ箱から復元できます。案件のキャンセルと配送の取り消しは、予定の編集画面から行ってください。";
+function requestName(row: RequestListRow) {
+  return row.store_name || row.applicant_name || row.form_type_name;
+}
 
-/** 申請一覧(チェックボックス選択+一括削除つき)。表示・詳細リンクは従来どおり */
 export function RequestsList({ rows }: { rows: RequestListRow[] }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -81,9 +81,14 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
     setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)));
   }
 
-  async function deleteSelected() {
-    if (selected.size === 0 || busy) return; // 0件選択時は削除不可
-    if (!window.confirm(CONFIRM_MESSAGE)) return; // キャンセル時は何もしない
+  async function moveToTrash(row?: RequestListRow) {
+    const ids = row ? [row.id] : [...selected];
+    if (!ids.length || busy) return;
+    const target = row
+      ? [requestName(row), row.form_type_name, formatDateTime(row.created_at),
+         row.management_no && "管理番号 " + row.management_no].filter(Boolean).join("　")
+      : "選択した申請 " + ids.length + "件";
+    if (!window.confirm(target + "\n\nこの申請をゴミ箱に移動しますか？ 後から復元できます。\n案件のキャンセルや配送の取り消しは行いません。")) return;
 
     setBusy(true);
     setMessage(null);
@@ -92,15 +97,15 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
       const res = await fetch("/api/admin/requests", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: [...selected] }),
+        body: JSON.stringify({ ids }),
       });
       const body = await res.json().catch(() => null);
-      if (!res.ok) {
+      if (!res.ok || !body?.ok || body.deleted !== ids.length) {
         setError(body?.error ?? "削除に失敗しました");
         return;
       }
-      setMessage(`${body?.deleted ?? selected.size}件の申請を削除しました`);
-      setSelected(new Set());
+      setMessage((row ? "「" + requestName(row) + "」" : ids.length + "件の申請") + "をゴミ箱に移動しました");
+      setSelected(prev => new Set([...prev].filter(id => !ids.includes(id))));
       router.refresh(); // 一覧を再取得
     } catch {
       setError("通信エラーが発生しました");
@@ -109,25 +114,43 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
     }
   }
 
+  function deleteButton(row: RequestListRow) {
+    return (
+      <button
+        type="button"
+        aria-label={requestName(row) + "を削除"}
+        disabled={busy}
+        onClick={(event) => {
+          event.stopPropagation();
+          void moveToTrash(row);
+        }}
+        className="min-h-11 min-w-12 rounded-lg border border-red-200 bg-white px-2 text-sm font-medium text-red-700 hover:border-red-400 hover:bg-red-50 disabled:opacity-50 lg:min-h-[34px]"
+      >
+        削除
+      </button>
+    );
+  }
+
   return (
     <>
-      {/* 削除操作バー */}
       <div className="requests-bulk-bar mt-4 flex flex-wrap items-center gap-3">
-        {selected.size===0&&!message&&!error?<p className="text-xs text-slate-500">チェックボックスで申請を選択すると、一括操作できます。</p>:<>
-        <button
-          onClick={deleteSelected}
-          disabled={selected.size === 0 || busy}
-          className="rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-gray-300"
-        >
-          {busy ? "削除中..." : `削除${selected.size > 0 ? `(${selected.size}件)` : ""}`}
-        </button>
-        {message && <span className="text-sm text-green-700">{message}</span>}
-        {error && <span className="text-sm text-red-600">{error}</span>}
-        </>}
+        {selected.size ? (
+          <button type="button" onClick={() => moveToTrash()} disabled={busy}
+            className="rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">
+            選択した{selected.size}件を削除
+          </button>
+        ) : <p className="text-xs text-slate-500">複数の申請をまとめて削除するには、左のチェックボックスで選択してください。</p>}
       </div>
+      {(message || error) && (
+        <div className="fixed inset-x-3 bottom-5 z-50 mx-auto flex w-fit max-w-[94vw] items-center gap-3 rounded-xl border bg-white px-4 py-3 text-sm shadow-lg">
+          {error ? <span role="alert" className="text-red-700">{error}</span> :
+            <span role="status" className="text-green-800">{message} <Link className="text-blue-700 underline" href="/admin/requests/trash">ゴミ箱を見る</Link></span>}
+          <button type="button" className="shrink-0 rounded border px-2 py-1" onClick={() => { setMessage(null); setError(null); }}>閉じる</button>
+        </div>
+      )}
 
       {/* PC: テーブル表示 */}
-      <div className="requests-table mt-3 hidden overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm sm:block">
+      <div className="requests-table mt-3 hidden overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-sm lg:block">
         <table className="w-full text-sm">
           <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
             <tr>
@@ -192,13 +215,16 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
                 <td className="px-4 py-3">
                   <RequestProgressBadge status={row.status} review={row.staff_review_state??undefined}/>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="px-3 py-3 text-right">
+                  <div className="flex items-center justify-end gap-2">
                   <Link
                     href={`/admin/requests/${row.id}`}
                     className="font-medium text-blue-600 hover:underline"
                   >
                     詳細
                   </Link>
+                  {deleteButton(row)}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -207,7 +233,7 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
       </div>
 
       {/* スマホ: カード表示 */}
-      <div className="mt-3 space-y-3 sm:hidden">
+      <div className="mt-3 space-y-3 lg:hidden">
         {rows.length === 0 && (
           <p className="rounded-lg border border-gray-200 bg-white px-4 py-10 text-center text-sm text-gray-500">
             申請はありません
@@ -232,8 +258,9 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
               className="h-5 w-5 shrink-0 accent-blue-600"
             />
             </label>
-            <Link href={`/admin/requests/${row.id}`} className="min-w-0 flex-1 active:opacity-70">
-              <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+            <Link href={`/admin/requests/${row.id}`} className="block active:opacity-70">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-semibold">{row.form_type_name}</span>
                 <RequestProgressBadge status={row.status} review={row.staff_review_state??undefined}/>
               </div>
@@ -249,6 +276,11 @@ export function RequestsList({ rows }: { rows: RequestListRow[] }) {
                 )}
               </div>
             </Link>
+            <div className="mt-2 flex items-center justify-end gap-3 border-t border-slate-100 pt-2">
+              <Link href={`/admin/requests/${row.id}`} className="rounded-lg border bg-white px-3 py-3 text-sm text-blue-700">詳細</Link>
+              {deleteButton(row)}
+            </div>
+            </div>
           </div>
         ))}
       </div>
