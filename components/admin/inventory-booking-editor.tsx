@@ -45,6 +45,7 @@ export function InventoryBookingEditor({
   staff,
   version,
   onClose,
+  onUnitSaved,
   requests,
   onCopyStart,
   onCopyEnd,
@@ -56,6 +57,7 @@ export function InventoryBookingEditor({
   staff: { id: string; name: string }[];
   version: number;
   onClose: () => void;
+  onUnitSaved?: (requested: number, saved: number) => void;
   local?: { case: LocalBooking; category: string };
   onCopyStart?: () => void;
   onCopyEnd?: () => void;
@@ -102,6 +104,7 @@ export function InventoryBookingEditor({
     ),
   });
   const [number, setNumber] = useState<InventoryUnitChoice>(booking.unitNumber ?? "auto");
+  const [numberSelected, setNumberSelected] = useState(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [deleting, setDeleting] = useState(false);
@@ -157,6 +160,7 @@ export function InventoryBookingEditor({
       transport,
       screen,
       number,
+      numberSelected,
       additions,
       holdPhase,
       status,
@@ -172,6 +176,7 @@ export function InventoryBookingEditor({
       transport: setTransport,
       screen: setScreen,
       number: setNumber,
+      numberSelected: setNumberSelected,
       additions: setAdditions,
       holdPhase: setHoldPhase,
       status: setStatus,
@@ -277,6 +282,7 @@ export function InventoryBookingEditor({
               : {}),
           },
           unit_number: number,
+          ...(numberSelected ? { unit_selected: true } : {}),
           request_key: requestKey,
         },
       );
@@ -296,6 +302,14 @@ export function InventoryBookingEditor({
         return;
       }
       draft.clear();
+      if (
+        action === "edit" &&
+        typeof number === "number" &&
+        Number.isInteger(data.unitNumber) &&
+        (number !== booking.unitNumber || data.unitNumber !== number)
+      ) {
+        onUnitSaved?.(number, data.unitNumber);
+      }
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "保存できませんでした");
@@ -620,7 +634,7 @@ export function InventoryBookingEditor({
               </button>
             </section>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-medium">
               貸出する商品
               <select
@@ -628,6 +642,7 @@ export function InventoryBookingEditor({
                 onChange={(e) => {
                   set("item_id", e.target.value);
                   setNumber("auto");
+                  setNumberSelected(false);
                   if (!supportsScreen(items.find((i) => i.id === e.target.value)?.name ?? "")) setScreen(0);
                 }}
                 className="mt-1 block w-full rounded-lg border p-2 text-sm"
@@ -641,7 +656,8 @@ export function InventoryBookingEditor({
             </label>
             <InventoryUnitSelect
               label="機器番号"
-              manualRange={manualDateRange({ ...booking, ...form })}
+              manualRange={local ? undefined : manualDateRange({ ...booking, ...form })}
+              manualSelection={numberSelected || number !== booking.unitNumber || booking.manualUnitOverride === true}
               version={version}
               itemId={form.item_id}
               from={
@@ -660,7 +676,10 @@ export function InventoryBookingEditor({
               }
               group={booking.group}
               value={number}
-              onChange={setNumber}
+              onChange={(next) => {
+                setNumber(next);
+                setNumberSelected(typeof next === "number");
+              }}
             />
           </div>
           <div className="grid grid-cols-2 gap-3">

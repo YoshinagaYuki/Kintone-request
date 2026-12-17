@@ -23,11 +23,21 @@ export function manualEditConflicts(candidates:InventoryRecord[],before:Inventor
  return result;
 }
 export function manualBufferWarnings(candidates:InventoryRecord[],existing:InventoryRecord[],manualKeys:Set<string>){
- const warnings:string[]=[];
+ const warnings=new Set<string>();
  for(const r of candidates.filter(r=>manualKeys.has(r.booking.key!))){
-  for(const other of [...existing,...candidates.filter(c=>c!==r)]){
-   if(slotSchedule([r]).some(a=>slotSchedule([other]).some(b=>overlaps(a,b)))&&!manualSlotSchedule([r]).some(a=>manualSlotSchedule([other]).some(b=>overlaps(a,b))))warnings.push(`${r.booking.unitNumber}号：${other.booking.store}の輸送・返却・点検等の余裕期間と重なります（利用日・納品日・集荷日は重なりません）`);
+  const full=slotSchedule([r]), customer=manualSlotSchedule([r]);
+  for(const other of [...existing,...candidates]){
+   if(other.itemId!==r.itemId || other.booking.group===r.booking.group)continue;
+   const slots=slotSchedule([other]);
+   for(const a of full)for(const b of slots){
+    if(!overlaps(a,b))continue;
+    if(customer.some(x=>manualSlotSchedule([other]).some(y=>overlaps(x,y))))continue;
+    const from=a.occupied_from>b.occupied_from?a.occupied_from:b.occupied_from;
+    const to=a.occupied_to<b.occupied_to?a.occupied_to:b.occupied_to;
+    const days=from===to?from:from+'〜'+to;
+    warnings.add(a.unit_number+'号機は'+days+'に「'+other.booking.store+'」の輸送・返却・点検の余裕期間と重なります。納品・利用・集荷日は重なりません。');
+   }
   }
  }
- return [...new Set(warnings)];
+ return [...warnings];
 }

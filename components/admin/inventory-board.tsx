@@ -84,6 +84,12 @@ function InventoryBoardContents({initialTarget,item,items,dates,anchor,lanes,sta
  const[dense,setDense]=useState(true);
  const router=useRouter();const [selection,setSelection]=useState<{date:string;booking?:BoardBooking;number:number|null;version:number;status:'hold'|'registered';itemId?:string;copy?:boolean}|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");
  const editorRoot=useRef<HTMLDivElement>(null);
+ const [unitNotice,setUnitNotice]=useState<{requested:number;saved:number}|null>(null);
+ useEffect(()=>{
+  if(!unitNotice)return;
+  const id=window.setTimeout(()=>setUnitNotice(null),6500);
+  return ()=>window.clearTimeout(id);
+ },[unitNotice]);
  function dismiss(){if(!busy&&canCloseDspEditor(editorRoot.current))setSelection(null);}
  const indexOfDate=useMemo(()=>new Map(dates.map((date,i)=>[date,i])),[dates]);
  const open=useCallback((date:string,booking?:BoardBooking,number:number|null=null,status:'hold'|'registered'='hold',itemId?:string)=>{setSelection({date,booking,number,version,status,itemId});setError("");},[version]);
@@ -120,10 +126,18 @@ function InventoryBoardContents({initialTarget,item,items,dates,anchor,lanes,sta
    {lanes.length===0&&<p className="p-8 text-center text-sm text-slate-600">表示する在庫枠がありません。下の在庫設定で台数を登録してください。</p>}
   </div>}
   <p className="mt-2 text-xs text-slate-500">空き番号を自動選択し、保存後は固定します。番号の変更は予定の編集画面で行います。未割当は下段、競合は赤い行に表示します。配送・集荷のアイコンは当日を示します。輸送期間は表示せず、空き判定に反映します。</p>
+  {unitNotice&&!selection&&(
+   <div role="status" className="fixed left-1/2 top-20 z-50 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-900 shadow-lg">
+    <span>{unitNotice.requested===unitNotice.saved
+     ? `${unitNotice.saved}号機で保存しました。`
+     : `${unitNotice.requested}号機を確保できなかったため、${unitNotice.saved}号機に自動で振り替えて保存しました。`}</span>
+    <button type="button" className="shrink-0 px-2 py-1 text-xs text-indigo-700" onClick={()=>setUnitNotice(null)}>閉じる</button>
+   </div>
+  )}
   {preview&&!selection&&<aside id="inventory-booking-preview" role="tooltip" className="pointer-events-none fixed z-[60] w-80 max-w-[calc(100vw-16px)] rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-900 shadow-xl" style={{left:preview.x,top:preview.y}}><p className="break-words font-semibold">{preview.booking.managementNo?`${preview.booking.managementNo}：`:(preview.booking.kind!=="request"||preview.booking.status==='hold')?"(仮) ":""}{preview.booking.store}</p><p className="mt-2">担当者：{preview.booking.staff}</p>{preview.booking.extensionPossible&&<p className="mt-2 font-semibold text-amber-700">↗ 延長の可能性あり</p>}<p className="mt-1 text-xs text-slate-600">利用：{preview.booking.start} 〜 {preview.booking.end}</p><p className="mt-1 text-xs text-slate-600">配送：{preview.booking.deliveryRequired===false?"なし":preview.booking.delivery||"未設定"} ／ 集荷：{preview.booking.pickupRequired===false?"なし":preview.booking.pickup||"未設定"}</p><p className="mt-1 text-xs text-slate-500">{preview.booking.unitSegment?'この機器の確保期間':'倉庫確保'}：{preview.booking.from} 〜 {preview.booking.to}（輸送・余裕を含む）</p>{preview.booking.unitSegment&&<p className="mt-2 text-xs font-semibold text-amber-800">途中交換のある1件です。{preview.booking.unitSwitches?.map(s=>`${s.date}から${s.number}号`).join(' ／ ')}</p>}<p className="mt-2 text-xs text-slate-500">タップすると案件の詳細を確認できます</p></aside>}
   {selection&&<div ref={editorRoot} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4" onClick={dismiss} onKeyDown={e=>{if(e.key==="Escape")dismiss();if(e.key==="Tab"){const focusable=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input,select,textarea'));const first=focusable[0],last=focusable[focusable.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}}}><section role="dialog" aria-modal="true" aria-label={selection.copy?"コピーから新規申請":selection.booking?"予定の編集・番号指定":selection.status==='registered'?"確定分を追加":"在庫確保"} className="inventory-editor flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-xl" onClick={e=>e.stopPropagation()}>
    <div className="inventory-editor-header flex shrink-0 items-center justify-between gap-3 border-b bg-white p-4 sm:px-6"><h2 className="text-lg font-bold">{selection.copy?"コピーから新規申請":selection.booking?"予定の編集・番号指定":selection.status==='registered'?"確定分を追加":"在庫確保"}</h2><button type="button" autoFocus disabled={busy} onClick={dismiss} className="shrink-0 whitespace-nowrap rounded border px-3 py-1">閉じる</button></div>
-   <div className="inventory-editor-body min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">{selection.booking?localEditor?localEditor(selection.booking.key!,()=>setSelection(null)):<InventoryBookingEditor requests={requests} onCopyStart={()=>setSelection({...selection,copy:true})} onCopyEnd={()=>setSelection({...selection,copy:false})} key={selection.booking.key} booking={selection.booking} itemId={selection.itemId??item.id} items={items} staff={staff} version={selection.version} onClose={()=>setSelection(null)}/>:<InventoryHoldForm localBusiness={localBusiness} items={items} staff={staff} version={selection.version} initialItemId={selection.itemId??item.id} initialDate={selection.date} initialStatus={selection.status} initialNumber={selection.number} onSaved={()=>setSelection(null)}/>}</div>
+   <div className="inventory-editor-body min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">{selection.booking?localEditor?localEditor(selection.booking.key!,()=>setSelection(null)):<InventoryBookingEditor requests={requests} onUnitSaved={(requested,saved)=>setUnitNotice({requested,saved})} onCopyStart={()=>setSelection({...selection,copy:true})} onCopyEnd={()=>setSelection({...selection,copy:false})} key={selection.booking.key} booking={selection.booking} itemId={selection.itemId??item.id} items={items} staff={staff} version={selection.version} onClose={()=>setSelection(null)}/>:<InventoryHoldForm localBusiness={localBusiness} items={items} staff={staff} version={selection.version} initialItemId={selection.itemId??item.id} initialDate={selection.date} initialStatus={selection.status} initialNumber={selection.number} onSaved={()=>setSelection(null)}/>}</div>
   </section></div>}
  </>;
 }
