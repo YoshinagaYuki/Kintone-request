@@ -1,3 +1,5 @@
+import { readCalendarContext } from "@/lib/inventory/calendar-context";
+import { readInventoryRows } from "@/lib/inventory/read-pages";
 import {internalLocalHold, inventoryApplicant} from "@/lib/inventory/applicant-mode";
 import { adminLocalBooking } from '@/lib/inventory/admin-reservation';
 import { NextResponse } from "next/server";
@@ -67,18 +69,17 @@ export async function POST(req: Request) {
       body.booking_status !== "registered"
     )
       throw Error("本登録済みの申請を仮押さえには戻せません。");
-    const [catalog, staff, stocks, plans, existing] = await Promise.all([
-      a.db.from("item_name_master").select("id,name,is_active,unit_number_start").eq("category", category),
-      a.db.from("staff_members").select("id,name").eq("is_active", true),
-      a.db.from("inventory_stock").select("*"),
-      a.db.from("inventory_stock_schedule").select("*"),
+    const [catalog, context, existing] = await Promise.all([
+      readInventoryRows(() => a.db.from("item_name_master").select("id,name,is_active,unit_number_start").eq("category", category).order("id")),
+      readCalendarContext(a.db, ["stocks", "plans", "staff"]),
       loadLocalBookings(a.db, category),
     ]);
-    if (catalog.error || staff.error || stocks.error || plans.error) throw Error("在庫情報を取得できません");
+    if (catalog.error || context.error) throw Error("在庫情報を取得できません");
+    const { staff, stocks, plans } = context.data;
     if (body.calendar) {
       if (!base?.revision || body.shared_payload || body.revision !== base.revision)
         throw Error("予定が変更されています。最新の在庫を確認してください。");
-      adapted = localCalendarEdit(base, body.calendar, staff.data, existing);
+      adapted = localCalendarEdit(base, body.calendar, staff, existing);
     }
     if (body.shared_payload) {
       if (!base) throw Error("保存済みの申請を取得できません");
@@ -86,7 +87,7 @@ export async function POST(req: Request) {
         ? { ...body.shared_payload, applicant_name: inventoryApplicant(a.admin).operatorName }
         : body.shared_payload;
       adapted = {
-        ...adaptLocalSharedForm(payload, catalog.data ?? [], staff.data ?? [], base),
+        ...adaptLocalSharedForm(payload, catalog.data ?? [], staff, base),
         id: body.id,
         revision: body.revision,
         booking_status: body.booking_status ?? base.booking_status,
@@ -131,8 +132,8 @@ export async function POST(req: Request) {
     if (physicalChanged || (!body.shared_payload && choices.some((l) => l.numbers.includes("auto")))) {
       const items = (catalog.data ?? []).map((i) => ({
         ...i,
-        ...stocks.data?.find((s) => s.item_id === i.id),
-        schedule: plans.data?.filter((s) => s.item_id === i.id),
+        ...stocks.find((s) => s.item_id === i.id),
+        schedule: plans.filter((s) => s.item_id === i.id),
       }));
       b.equipment_lines = allocateLocalLines(
         lines,

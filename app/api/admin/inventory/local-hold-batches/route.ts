@@ -1,3 +1,5 @@
+import { readCalendarContext } from "@/lib/inventory/calendar-context";
+import { readInventoryRows } from "@/lib/inventory/read-pages";
 import { adminRange, adminLocalBooking } from '@/lib/inventory/admin-reservation';
 import { parseTransport } from "@/lib/inventory/shipping-policy";
 import { NextResponse } from "next/server";
@@ -26,18 +28,19 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true, bookingKey: `local:${prior.data.id}` });
       throw Error("同じ登録番号で別の内容が登録されています");
     }
-    const [catalog, stock, plans, bookings] = await Promise.all([
-      a.db
+    const [catalog, context, bookings] = await Promise.all([
+      readInventoryRows(() => a.db
         .from("item_name_master")
         .select("id,name,unit_number_start")
         .eq("category", body.business)
         .eq("is_active", true)
-        .is("archived_at", null),
-      a.db.from("inventory_stock").select("*"),
-      a.db.from("inventory_stock_schedule").select("*"),
+        .is("archived_at", null)
+        .order("id")),
+      readCalendarContext(a.db, ["stocks", "plans"]),
       loadLocalBookings(a.db, body.business),
     ]);
-    if (catalog.error || stock.error || plans.error) throw Error("在庫を確認できません");
+    if (catalog.error || context.error) throw Error("在庫を確認できません");
+    const { stocks, plans } = context.data;
     const rawLines = Array.isArray(body.lines)
       ? body.lines.map((l: { quantity: number; numbers?: unknown[] }) => ({
           ...l,
@@ -49,8 +52,8 @@ export async function POST(req: Request) {
       throw Error("申請1件につき5台までです。5台ごとに分けて登録してください");
     const items = (catalog.data ?? []).map((i) => ({
       ...i,
-      ...stock.data?.find((s) => s.item_id === i.id),
-      schedule: plans.data?.filter((s) => s.item_id === i.id),
+      ...stocks.find((s) => s.item_id === i.id),
+      schedule: plans.filter((s) => s.item_id === i.id),
     }));
     if (!inputLines.length) throw Error("商品を選択してください");
     const from = body.from || body.delivery || body.start,

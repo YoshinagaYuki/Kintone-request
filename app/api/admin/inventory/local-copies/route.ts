@@ -1,3 +1,5 @@
+import { readCalendarContext } from "@/lib/inventory/calendar-context";
+import { readInventoryRows } from "@/lib/inventory/read-pages";
 import { adminLocalBooking } from '@/lib/inventory/admin-reservation';
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -47,14 +49,14 @@ async function copy(req: Request, save: boolean) {
     if (!(await canManageCategory(a.admin, category)))
       return error("担当事業の権限を確認してください。", 403);
     const [catalog, staff] = await Promise.all([
-      db
+      readInventoryRows(() => db
         .from("item_name_master")
         .select("id,name,unit_number_start")
         .eq("category", category)
         .eq("is_active", true)
         .is("archived_at", null)
-        .order("sort_order"),
-      db.from("staff_members").select("id,name").eq("is_active", true),
+        .order("sort_order").order("id")),
+      readInventoryRows(() => db.from("staff_members").select("id,name").eq("is_active", true).order("id")),
     ]);
     if (catalog.error || staff.error) throw Error("商品・担当者を確認できませんでした。");
     const defaults = localCopyDefaults(
@@ -68,22 +70,9 @@ async function copy(req: Request, save: boolean) {
     if (!save) return NextResponse.json(defaults, { headers: { "Cache-Control": "no-store" } });
     const { version: _, ...operation } = body;
     const fingerprint = createHash("sha256").update(JSON.stringify(operation)).digest("hex");
-    const [bookings, stock, schedule] = await Promise.all([
+    const [bookings, context] = await Promise.all([
       loadLocalBookings(db, category, true),
-      db
-        .from("inventory_stock")
-        .select("*")
-        .in(
-          "item_id",
-          catalog.data.map((i) => i.id),
-        ),
-      db
-        .from("inventory_stock_schedule")
-        .select("*")
-        .in(
-          "item_id",
-          catalog.data.map((i) => i.id),
-        ),
+      readCalendarContext(db, ["stocks", "plans"]),
     ]);
     const prior = bookings.find((r) => r.id === body.id);
     const result = (b: LocalBooking, syncWarning?: string) =>
@@ -93,7 +82,8 @@ async function copy(req: Request, save: boolean) {
         return error("同じ登録番号で別の予定が作成されています。", 409);
       return result(prior);
     }
-    if (stock.error || schedule.error) throw Error("在庫を確認できませんでした。");
+    if (context.error) throw Error("在庫を確認できませんでした。");
+    const { stocks, plans } = context.data;
     const b = localCopyInput(row.data, defaults, body, staff.data, fingerprint);
     if (
       bookings.some(
@@ -107,8 +97,8 @@ async function copy(req: Request, save: boolean) {
       return error("同じ期間の延長・追加貸出がすでに登録されています。", 409);
     const items = catalog.data.map((item) => ({
       ...item,
-      ...stock.data.find((s) => s.item_id === item.id),
-      schedule: schedule.data.filter((s) => s.item_id === item.id),
+      ...stocks.find((s) => s.item_id === item.id),
+      schedule: plans.filter((s) => s.item_id === item.id),
     }));
     b.equipment_lines = allocateLocalLines(
       b.equipment_lines,

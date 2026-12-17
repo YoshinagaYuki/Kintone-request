@@ -1,4 +1,29 @@
-import type {SupabaseClient} from '@supabase/supabase-js';
-import type {WarehouseClosure} from './warehouse-calendar';
-export async function loadWarehouseClosures(db:SupabaseClient):Promise<WarehouseClosure[]>{const r=await db.from('warehouse_closures').select('id,start_date,end_date,name').is('cancelled_at',null).order('start_date').limit(1001);if(r.error||!r.data||r.data.length>1000)throw Error('倉庫休業日を取得できませんでした');return r.data;}
-export async function loadWarehouseCalendar(db:SupabaseClient){for(let i=0;i<3;i++){const before=await db.from('inventory_change_clock').select('version').eq('id',1).single();if(before.error)throw Error('在庫設定を取得できません');const closures=await loadWarehouseClosures(db);const after=await db.from('inventory_change_clock').select('version').eq('id',1).single();if(!after.error&&before.data.version===after.data.version)return{closures,version:Number(after.data.version)};}throw Error('在庫が更新中です。もう一度お試しください');}
+import { readInventoryRows } from "./read-pages";
+import { readInventorySnapshot } from "./snapshot";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { WarehouseClosure } from "./warehouse-calendar";
+
+export async function loadWarehouseClosures(
+  db: SupabaseClient,
+  signal?: AbortSignal,
+): Promise<WarehouseClosure[]> {
+  const result = await readInventoryRows(
+    () =>
+      db
+        .from("warehouse_closures")
+        .select("id,start_date,end_date,name")
+        .is("cancelled_at", null)
+        .order("start_date")
+        .order("id"),
+    signal,
+  );
+  if (result.error) throw Error("倉庫休業日を取得できませんでした");
+  return result.data;
+}
+
+export async function loadWarehouseCalendar(db: SupabaseClient) {
+  const { value: closures, version } = await readInventorySnapshot(db, (signal) =>
+    loadWarehouseClosures(db, signal),
+  );
+  return { closures, version };
+}

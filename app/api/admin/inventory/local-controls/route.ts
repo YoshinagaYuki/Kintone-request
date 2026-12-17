@@ -1,3 +1,5 @@
+import { readCalendarContext } from "@/lib/inventory/calendar-context";
+import { readInventoryRows } from "@/lib/inventory/read-pages";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { inventoryAccess } from "@/lib/inventory/access";
@@ -33,14 +35,14 @@ async function run(req: Request, read: boolean) {
     if (clock.error || root.error) return stale();
     const category = (root.data.item_name_master as unknown as { category: string }).category;
     if (!(await canManageCategory(a.admin, category))) return invalid();
-    const [catalog, stock, plans, staff, bookings] = await Promise.all([
-      db.from("item_name_master").select("id,name,unit_number_start").eq("category", category),
-      db.from("inventory_stock").select("item_id,total_count,reserve_count"),
-      db.from("inventory_stock_schedule").select("item_id,effective_date,total_count,reserve_count"),
-      db.from("staff_members").select("id,name"),
+    const [catalog, context, staff, bookings] = await Promise.all([
+      readInventoryRows(() => db.from("item_name_master").select("id,name,unit_number_start").eq("category", category).order("id")),
+      readCalendarContext(db, ["stocks", "plans"]),
+      readInventoryRows(() => db.from("staff_members").select("id,name").order("id")),
       loadLocalBookings(db, category),
     ]);
-    if (catalog.error || stock.error || plans.error || staff.error) return stale();
+    if (catalog.error || context.error || staff.error) return stale();
+    const { stocks, plans } = context.data;
     const jobs = await loadLocalJobs(
       db,
       bookings.map((b) => b.id),
@@ -48,8 +50,8 @@ async function run(req: Request, read: boolean) {
     const items = catalog.data.map((i) => ({
       ...i,
       category,
-      ...stock.data.find((s) => s.item_id === i.id),
-      schedule: plans.data.filter((s) => s.item_id === i.id),
+      ...stocks.find((s) => s.item_id === i.id),
+      schedule: plans.filter((s) => s.item_id === i.id),
     }));
     const allRecords = localBoardRecords(bookings, staff.data, jobs);
     const model: InventoryModel = {
