@@ -120,7 +120,7 @@ export function buildTezukuruFmt(input: TezukuruInput): string {
   push(FMT_LABELS.deliveryPostal, input.deliveryPostal);
   push(FMT_LABELS.deliveryAddress, input.deliveryAddress);
   push(FMT_LABELS.deliveryReceiver, input.deliveryReceiver);
-  // 電話番号は共通フォーマッタでハイフン整形(固定電話は配送/集荷住所から市外局番判定)
+  // 電話番号は共通フォーマッタでハイフン整形(固定電話は番号から市外局番判定)
   push(FMT_LABELS.deliveryContact, formatPhoneNumber(input.deliveryContact, input.deliveryAddress));
 
   push(FMT_LABELS.pickupDate, input.pickupDate);

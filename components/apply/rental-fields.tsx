@@ -1,4 +1,6 @@
 "use client";
+import { formatPhoneNumber } from "@/lib/phone";
+import { phoneInputValue } from "@/components/apply/phone-input";
 import React, { useRef } from "react";
 import { SHIPPING_DATE_REQUEST_NOTE, automaticShippingDay } from "@/lib/application-shipping";
 
@@ -104,7 +106,7 @@ function TextField({
         maxLength={maxLength}
         value={value}
         readOnly={disabled}
-        onChange={(e) => onChange(e.currentTarget.value)}
+        onChange={(e) => onChange(mode === "tel" ? phoneInputValue(e) : e.currentTarget.value)}
         placeholder={placeholder}
         autoCapitalize={mode === "email" ? "none" : undefined}
         className={disabled ? readOnly : input}
@@ -242,7 +244,7 @@ export function RentalShippingFields(p: Props) {
             disabled={!delivery.name[0].trim() && !delivery.contact[0].trim()}
             onClick={() => {
               p.emergencyName[1](delivery.name[0]);
-              p.emergencyPhone[1](delivery.contact[0]);
+              p.emergencyPhone[1](formatPhoneNumber(delivery.contact[0]));
             }}
           >
             配送先の氏名・電話番号をコピー

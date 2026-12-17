@@ -1,4 +1,5 @@
 "use client";
+import { phoneInputValue } from "@/components/apply/phone-input";
 import { applicantMode } from "@/lib/inventory/applicant-mode";
 import {RegisteredEditRetry} from "./registered-edit-retry";
 import {StaffNameField} from "../admin/staff-name-field";
@@ -606,7 +607,7 @@ export function ApplyForm({
                 <input
                   type="tel"
                   id={fieldId("applicantPhone")} value={applicantPhone}
-                  onChange={(e) => setApplicantPhone(e.target.value)}
+                  onChange={(e) => setApplicantPhone(phoneInputValue(e))}
                   maxLength={30}
                   autoComplete="tel"
                   inputMode="tel"

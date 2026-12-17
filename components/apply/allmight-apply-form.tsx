@@ -1,4 +1,5 @@
 "use client";
+import { phoneInputValue } from "@/components/apply/phone-input";
 import { applicantMode } from "@/lib/inventory/applicant-mode";
 import {MonthlyBillingManager} from "../admin/monthly-billing-manager";
 import {ApprovalFeeFields} from "../admin/approval-fee-fields";
@@ -424,7 +425,7 @@ export function AllmightApplyForm({
               {!omitApplicantContact && <>
               <div>
             <label htmlFor={fieldId("applicantPhone")} className={labelClass}>電話番号 {req}</label>
-            <input type="tel" id={fieldId("applicantPhone")} value={applicantPhone} onChange={(e) => setApplicantPhone(e.target.value)} maxLength={30} inputMode="tel" placeholder="090-1234-5678" className={inputClass} />
+            <input type="tel" id={fieldId("applicantPhone")} value={applicantPhone} onChange={(e) => setApplicantPhone(phoneInputValue(e))} maxLength={30} inputMode="tel" placeholder="090-1234-5678" className={inputClass} />
           </div>
           <div>
             <label htmlFor={fieldId("applicantEmail")} className={labelClass}>メールアドレス {req}</label>

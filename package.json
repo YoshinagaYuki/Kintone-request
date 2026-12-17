@@ -15,6 +15,7 @@
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.47.0",
     "cheerio": "1.1.2",
+    "libphonenumber-js": "1.13.19",
     "next": "^15.3.0",
     "nodemailer": "^6.9.16",
     "react": "^19.0.0",
