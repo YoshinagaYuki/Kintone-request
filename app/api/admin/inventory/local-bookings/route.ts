@@ -1,3 +1,4 @@
+import {internalLocalHold, inventoryApplicant} from "@/lib/inventory/applicant-mode";
 import { adminLocalBooking } from '@/lib/inventory/admin-reservation';
 import { NextResponse } from "next/server";
 import { canManageCategory } from "@/lib/inventory/local-access";
@@ -81,8 +82,11 @@ export async function POST(req: Request) {
     }
     if (body.shared_payload) {
       if (!base) throw Error("保存済みの申請を取得できません");
+      const payload = body.booking_status === "registered" && internalLocalHold(base)
+        ? { ...body.shared_payload, applicant_name: inventoryApplicant(a.admin).operatorName }
+        : body.shared_payload;
       adapted = {
-        ...adaptLocalSharedForm(body.shared_payload, catalog.data ?? [], staff.data ?? [], base),
+        ...adaptLocalSharedForm(payload, catalog.data ?? [], staff.data ?? [], base),
         id: body.id,
         revision: body.revision,
         booking_status: body.booking_status ?? base.booking_status,

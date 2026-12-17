@@ -13,3 +13,20 @@ export function applicantMode(initial: InitialApplicant, inventory: boolean, edi
     !initial.applicantPhone?.trim() && !initial.applicantEmail?.trim();
   return { operator, omitApplicantContact: !!operator || internalEdit };
 }
+
+type Operator = { display_name?: string | null; email: string };
+
+export function inventoryApplicant(admin: Operator) {
+  const operatorName = admin.display_name?.trim() || admin.email.trim();
+  // Tabs loaded before operatorName was added still use these two form defaults.
+  return { operatorName, applicantName: operatorName, skipApplicantContact: true };
+}
+
+export function internalLocalHold(booking: {
+  booking_status?: string | null;
+  source_application_id?: string | null;
+  details?: { applicant_email?: string; applicant_phone?: string } | null;
+}) {
+  return (booking.booking_status === "hold" || booking.booking_status === "waiting_shipping") &&
+    !booking.source_application_id && !booking.details?.applicant_email && !booking.details?.applicant_phone;
+}
