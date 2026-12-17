@@ -1,3 +1,7 @@
+import { adminModel, adminRange, adminRecord, adminLocalBooking } from "../lib/inventory/admin-reservation";
+import { assignBatchUnits } from "../lib/inventory/batch-unit-allocation";
+import type { LocalBooking } from "../lib/inventory/custom-category";
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { layoutBoard } from "../lib/inventory/board";
@@ -171,4 +175,47 @@ test("automatic sibling reassignment cannot overwrite the manually selected 9", 
   );
   assert.equal(plan.patch.manualUnitOverride, true);
   assert.equal(sibling.booking.unitNumber, 7);
+});
+
+test("admin holds ignore transit and turnaround, while customer allocation keeps both", () => {
+  const { model, old, previous } = scene();
+  previous.booking.pickup = "2026-12-24";
+  previous.booking.to = "2026-12-29";
+  const source = { ...model, records: [previous], items: [{...item, total_count: 1}] };
+  previous.booking.unitNumber = 1;
+  const admin = adminModel(source);
+  const next = adminRecord(old);
+  assert.throws(() => assignBatchUnits(source, [old], ["auto"]));
+  assert.throws(() => assignBatchUnits({...source, records: admin.records}, [next], ["auto"]));
+  assert.equal(assignBatchUnits(admin, [next], ["auto"])[0].booking.unitNumber, 1);
+  assert.equal(previous.booking.to, "2026-12-29");
+  assert.equal(admin.records[0].booking.to, "2026-12-24");
+  assert.equal(next.booking.from, "2026-12-25");
+  assert.equal(next.booking.to, "2026-12-28");
+  for (const choice of ["auto", 1]) {
+    const busy = adminRecord({...previous, booking:{...previous.booking,pickup: next.booking.delivery}});
+    assert.throws(() => assignBatchUnits(admin, [next], [choice], [busy]));
+  }
+});
+
+test("admin calendar keeps 9 without confirmation when only shipping overlaps", () => {
+  const { model, old, existing } = scene();
+  const selected = adminRecord(old);
+  selected.booking.unitNumber = 9;
+  const plan = planBookingUnitEdit(adminModel(model), [selected], [], existing.map(adminRecord), 9, true);
+  assert.deepEqual(plan.warnings, []);
+  assert.equal(plan.records[0].booking.unitNumber, 9);
+  assert.equal(plan.conflictSchedule.candidate[0].occupied_from, "2026-12-25");
+});
+
+test("admin range drops stale padding, respects disabled trips and explicit blocks", () => {
+  const { old } = scene();
+  const d = old.booking;
+  assert.deepEqual(adminRange({...d,deliveryRequired:false,pickupRequired:false}),{from:d.start,to:d.end});
+  assert.deepEqual(adminRange(d),{from:d.delivery,to:d.pickup});
+  const local = adminLocalBooking({start_date:d.start,end_date:d.end,delivery_date:d.delivery,pickup_date:d.pickup,occupied_from:d.from,occupied_to:d.to} as LocalBooking);
+  assert.equal(local.occupied_from,d.delivery);
+  assert.equal(local.occupied_to,d.pickup);
+  d.status = "blocked";
+  assert.equal(adminRecord(old).booking.from,d.from);
 });

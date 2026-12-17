@@ -1,3 +1,4 @@
+import { adminModel, adminRecord } from '@/lib/inventory/admin-reservation';
 import {reviewedEventPeriod} from "@/lib/tezukuru-application";
 import {parseTransport} from '@/lib/inventory/shipping-policy';
 import {SHIPPING_DETAIL_LABELS,omitDisabledConfirmationShipping} from '@/lib/inventory/confirmation-shipping';
@@ -9,8 +10,8 @@ import {notifyStoredRequest} from '@/lib/notify/stored-request';
 import {confirmationConflicts,slideConfirmationNumbers} from '@/lib/inventory/confirmation-conflicts';
 import {ensureStaffReview} from '@/lib/staff-review/server';
 import{confirmationApplicant}from'@/lib/inventory/confirmation-applicant';
-import{shippingPlan}from'@/lib/inventory/shipping-policy';
-import{withShippingRecord,transportFromParsed}from'@/lib/inventory/shipping-record';
+
+import{transportFromParsed}from'@/lib/inventory/shipping-record';
 import{rentalMetadata}from'@/lib/inventory/rental-items';
 import{tezukuruKitNames}from'@/lib/inventory/business';
 import{getMinimumOrderQuantity}from'@/lib/system-settings';
@@ -48,7 +49,7 @@ async function handler(req:NextRequest){const a=await inventoryAccess();if('erro
  const db=createAdminClient(),hash=createHash('sha256').update(JSON.stringify({...body,shipping_ack:undefined})).digest('hex');
  const prior=await db.from('inventory_confirmation_sources').select('request_id,input_hash,created_by').eq('request_id',body.id).limit(1).maybeSingle();if(prior.error)throw Error('本登録の設定を確認してください');
  if(prior.data){if(prior.data.input_hash!==hash||prior.data.created_by!==a.admin.auth_user_id)throw Error('保存済みの申請を確認してください');const r=await db.from('requests').select('status,deleted_at,parsed_data').eq('id',body.id).single();if(r.error||r.data.deleted_at)throw Error('保存済み申請を申請一覧から確認してください');if(r.data.status==='pending'&&body.payload.skip_applicant_contact===true){const internal=await db.rpc('confirm_internal_inventory_review',{p_id:body.id,p_actor:a.admin.auth_user_id});if(internal.error)throw Error('社内本登録の確認を完了できませんでした');}const staffReviewPending=r.data.status==='pending'?await ensureStaffReview(body.id,false):false;return NextResponse.json({ok:true,requestId:body.id,status:r.data.status,staffReviewPending,numberChanges:r.data.parsed_data?._inventory_confirmation_number_changes??[]});}
- const model=await loadInventoryModel(a.db,'','all'),p=confirmationSource(model,body.key),b=p.source.booking,tezu=model.items.find(i=>i.id===p.source.itemId)?.inventory_role==='rental_kit',f=await formConfig(db,a.admin.id,tezu);
+ const sourceModel=await loadInventoryModel(a.db,'','all'),model=adminModel(sourceModel),p=confirmationSource(sourceModel,body.key),b=p.source.booking,tezu=model.items.find(i=>i.id===p.source.itemId)?.inventory_role==='rental_kit',f=await formConfig(db,a.admin.id,tezu);
  if(body.baseline!==p.baseline)return NextResponse.json({code:'target_changed',latestBaseline:p.baseline,latest:p.records.map(r=>({name:model.items.find(i=>i.id===r.itemId)!.name,number:r.booking.unitNumber??null,store:r.booking.store,start:r.booking.start,end:r.booking.end})),deliveryRequired:b.deliveryRequired!==false,pickupRequired:b.pickupRequired!==false,error:'仮押さえの内容が変更されています。最新内容を確認してから保存してください。入力は保持しています。'},{status:409});
  const input=body.payload,staff=resolveAdminStaff({staff_mode:input.staff_mode,staff_name:input.company_staff_name},model.staff);
  Object.assign(input,confirmationApplicant(input));
@@ -69,12 +70,12 @@ async function handler(req:NextRequest){const a=await inventoryAccess();if('erro
  const usageEnd=period?period._inventory_usage_end:data[L.usageEnd];
  const patch=bookingPatch({item_id:p.source.itemId,staff:staff.name,store:data[tezu?L.eventBoothName:L.eventBooth],start:usageStart,end:usageEnd,delivery:data[L.deliveryDate]??'',pickup:data[L.pickupDate]??'',deliveryRequired,pickupRequired,from:[String(usageStart),String(data[L.deliveryDate]??'')].filter(Boolean).sort()[0],to:[String(usageEnd),String(data[L.pickupDate]??'')].filter(Boolean).sort().at(-1)});
  if(tezu&&((patch.delivery&&patch.delivery>patch.start)||(patch.pickup&&patch.pickup<patch.end)))throw Error('納品日は利用開始日以前、集荷日は利用終了日以降にしてください');
- // Preserve explicitly reserved transit/inspection padding if usage/shipping dates are unchanged.
- if(patch.start===b.start&&patch.end===b.end&&patch.delivery===b.delivery&&patch.pickup===b.pickup){patch.from=b.from;patch.to=b.to;}
+
+
  if(tezu){data._inventory_usage_start=patch.start;data._inventory_usage_end=patch.end;}const keys=p.records.map(r=>r.booking.key!);Object.assign(data,{[L.eventBoothName]:patch.store,'担当者':staff.name,_inventory_external_staff:staff.external,_inventory_delivery_required:deliveryRequired,_inventory_pickup_required:pickupRequired,_inventory_confirmation_keys:keys});
  const arrangement=parseTransport(input.transport??b.transport);const detected=transportFromParsed(data);if(detected||b.transport||arrangement)data._inventory_transport={...b.transport,...detected,...arrangement,address:detected?.address??arrangement?.address??'',returnAddress:detected?.returnAddress??arrangement?.returnAddress};
- let candidates:InventoryRecord[]=p.records.map((r,i)=>({itemId:r.itemId,booking:{...r.booking,...patch,shippingBase:{from:patch.from,to:patch.to},key:`request:${body.id}:${i}`,id:body.id,group:`${body.id}:${i}`,kind:'request' as const,transport:transportFromParsed(data),managementNo:'',status:'hold'}})).map(r=>withShippingRecord(r,model.items.find(i=>i.id===r.itemId)!.name,model.warehouseClosures));
- const plans=candidates.map(r=>({record:r,name:model.items.find(i=>i.id===r.itemId)!.name,plan:shippingPlan(r.booking,model.items.find(i=>i.id===r.itemId)!.name)}));
+ let candidates:InventoryRecord[]=p.records.map((r,i)=>({itemId:r.itemId,booking:{...r.booking,...patch,shippingBase:{from:patch.from,to:patch.to},key:`request:${body.id}:${i}`,id:body.id,group:`${body.id}:${i}`,kind:'request' as const,transport:transportFromParsed(data),managementNo:'',status:'hold'}})).map(r=>adminRecord(r));
+
  if(data._inventory_transport)(data._inventory_transport as any).confirmed=true;
  const existing=model.records.filter(r=>!keys.includes(r.booking.key!));assertScreenCapacity(model,candidates,existing);
  const collisions=confirmationConflicts(candidates,existing,model.items);let numberChanges;try{const shifted=slideConfirmationNumbers(model,candidates,existing);candidates=shifted.records;numberChanges=shifted.changes;}catch(e){return NextResponse.json({code:'inventory_conflict',error:e instanceof Error?e.message:'空き機器番号を確保できませんでした',conflicts:collisions},{status:409});}

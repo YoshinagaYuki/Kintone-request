@@ -24,7 +24,7 @@ export type InventoryRecord={itemId:string;booking:BoardBooking;deleted?:boolean
 export type BookingEdit={booking_key:string;patch:Record<string,unknown>;deleted:boolean};
 export type Assignment={group_key:string;item_id:string;unit_number:number|null};
 export type InventorySyncJob={id:string;request_id:string|null;status:string;error:string|null;created_at:string};
-export type InventoryModel={warehouseClosures?:import('./warehouse-calendar').WarehouseClosure[];notes?:{text:string;source:string;from:string;to:string}[];business?:InventoryBusiness;syncJobs?:InventorySyncJob[];accessories?:CapacityItem[];items:CapacityItem[];staff:{id:string;name:string}[];records:InventoryRecord[];allRecords:InventoryRecord[];version:number};
+export type InventoryModel={adminReservation?:boolean;warehouseClosures?:import('./warehouse-calendar').WarehouseClosure[];notes?:{text:string;source:string;from:string;to:string}[];business?:InventoryBusiness;syncJobs?:InventorySyncJob[];accessories?:CapacityItem[];items:CapacityItem[];staff:{id:string;name:string}[];records:InventoryRecord[];allRecords:InventoryRecord[];version:number};
 export function applyInventoryEdits(base:InventoryRecord[],edits:BookingEdit[],assignments:Assignment[]):InventoryRecord[]{
  const bundled=linkBookingBundles(base);
  const recordsByKey = new Map(bundled.map(row=>[row.booking.key,row]));

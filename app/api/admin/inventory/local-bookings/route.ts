@@ -1,3 +1,4 @@
+import { adminLocalBooking } from '@/lib/inventory/admin-reservation';
 import { NextResponse } from "next/server";
 import { canManageCategory } from "@/lib/inventory/local-access";
 import { inventoryAccess } from "@/lib/inventory/access";
@@ -133,7 +134,7 @@ export async function POST(req: Request) {
         lines,
         choices,
         items,
-        existing.filter((row) => row.id !== b.id),
+        existing.filter((row) => row.id !== b.id).map(row => body.calendar ? adminLocalBooking(row) : row),
         b.occupied_from ?? b.delivery_date ?? b.start_date,
         localEnd({ ...b, extension_possible: base?.extension_possible }),
         base?.hidden_slots,

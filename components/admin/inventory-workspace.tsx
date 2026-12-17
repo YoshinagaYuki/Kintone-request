@@ -1,4 +1,5 @@
 "use client";
+import { adminRecord } from '@/lib/inventory/admin-reservation';
 import{inventoryDisplayGroup,groupedInventoryLanes}from'@/lib/inventory/display-groups';
 import{useEffect,useMemo,useState}from'react';
 import{InventorySyncStatus}from'./inventory-sync-status';
@@ -25,7 +26,7 @@ export function InventoryWorkspace({model,product,booking,today,business,busines
  const {bookings,lanes,problem}=useMemo(()=>{
   const ids=new Set(members.map(i=>i.id));
   const bookings=model.records.filter(r=>ids.has(r.itemId)).map(r=>r.booking);
-  try{return {bookings,lanes:groupedInventoryLanes(members,dates,model.records),problem:''};}
+  try{return {bookings,lanes:groupedInventoryLanes(members,dates,model.records.map(adminRecord)),problem:''};}
   catch(e){return {bookings,lanes:[],problem:e instanceof Error?e.message:'在庫表を表示できませんでした。'};}
  },[members,dates,model.records]);
  const toolbar=<InventoryToolbar business={business} businessName={businessName} today={today} start={start} period={period} customEnd={customEnd} product={activeProduct} model={model} localEditor={localEditor}/>;

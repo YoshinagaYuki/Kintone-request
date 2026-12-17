@@ -40,8 +40,8 @@ export function planBookingUnitEdit(
       .filter((r) => r.booking.manualUnitOverride && r.booking.unitNumber != null)
       .map((r) => r.booking.key!),
   );
-  const conflictSchedule = manualEditConflicts(records, model.records, existing, manualKeys);
-  const warnings = [
+  const conflictSchedule = manualEditConflicts(records, model.records, existing, model.adminReservation ? new Set<string>() : manualKeys);
+  const warnings = model.adminReservation ? [] : [
     ...turnaroundWarnings(records, existing),
     ...manualBufferWarnings(records, existing, manualKeys),
   ];

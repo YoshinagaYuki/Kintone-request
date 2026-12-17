@@ -27,13 +27,13 @@ export function slideConfirmationNumbers(model:InventoryModel,candidates:Invento
   const safe=new Set(members.map(r=>r.booking.unitNumber)).size===1&&members.every(candidate=>{
    const n=candidate.booking.unitNumber??null;if(n===null)return false;
    try{validateNumber(model,candidate,n);}catch{return false;}
-   const manual=candidate.booking.manualUnitOverride===true&&options.strict!==true;
+   const manual=!model.adminReservation&&candidate.booking.manualUnitOverride===true&&options.strict!==true;
    if(confirmationConflicts(manual?[manualRecord(candidate)]:[candidate],manual?reserved.map(manualRecord):reserved,model.items).length)return false;
-   return manual||!turnaroundWarnings([candidate],reserved).length;
+   return model.adminReservation||manual||!turnaroundWarnings([candidate],reserved).length;
   });
   if(safe)continue;
   const reset=members.map(r=>({...r,booking:{...r.booking,unitSwitches:undefined,sourceUnitSwitches:undefined,manualUnitOverride:false}}));
-  if(reset.some(r=>shippingPlan(r.booking,model.items.find(i=>i.id===r.itemId)?.name??'',model.warehouseClosures).unresolved))throw Error('配送先の輸送日数が未確定のため、自動振り替えはできません。往路・復路の日数を確認してください。');
+  if(!model.adminReservation&&reset.some(r=>shippingPlan(r.booking,model.items.find(i=>i.id===r.itemId)?.name??'',model.warehouseClosures).unresolved))throw Error('配送先の輸送日数が未確定のため、自動振り替えはできません。往路・復路の日数を確認してください。');
   // Availability must see the edited spans, rather than the old version of this same physical group.
   const planModel={...model,records:[...reserved,...reset]};let next:number|null;
   try{next=resolveUnitNumber(planModel,reset[0],'auto',reserved);}catch{throw Error(`${model.items.find(i=>i.id===members[0].itemId)?.name??'商品'}：確保期間を通して空いている機器番号がありません。日程または配送条件を確認してください。入力内容は残っています。`);}

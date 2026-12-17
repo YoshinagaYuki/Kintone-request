@@ -125,7 +125,7 @@ function InventoryBoardContents({initialTarget,item,items,dates,anchor,lanes,sta
    </table>
    {lanes.length===0&&<p className="p-8 text-center text-sm text-slate-600">表示する在庫枠がありません。下の在庫設定で台数を登録してください。</p>}
   </div>}
-  <p className="mt-2 text-xs text-slate-500">空き番号を自動選択し、保存後は固定します。番号の変更は予定の編集画面で行います。未割当は下段、競合は赤い行に表示します。配送・集荷のアイコンは当日を示します。輸送期間は表示せず、空き判定に反映します。</p>
+  <p className="mt-2 text-xs text-slate-500">空き番号を自動選択し、保存後は固定します。番号の変更は予定の編集画面で行います。未割当は下段、競合は赤い行に表示します。配送・集荷のアイコンは当日を示します。管理画面での在庫確保は納品・利用・集荷の日程で判定します。</p>
   {unitNotice&&!selection&&(
    <div role="status" className="fixed left-1/2 top-20 z-50 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-900 shadow-lg">
     <span>{unitNotice.requested===unitNotice.saved

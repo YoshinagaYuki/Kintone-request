@@ -1,4 +1,5 @@
 "use client";
+import { adminRange } from '@/lib/inventory/admin-reservation';
 import type { LocalBooking } from "@/lib/inventory/custom-category";
 import { LocalConfirmationForm } from "./local-confirmation-form";
 import { LocalShippingRetry } from "./local-shipping-retry";
@@ -9,11 +10,8 @@ import { InventoryUnitPuzzle } from "./inventory-unit-puzzle";
 import { MonthlyBillingManager } from "./monthly-billing-manager";
 import { StaffNameField } from "./staff-name-field";
 import { useFormDraft, DraftNotice } from "@/components/drafts/form-draft";
-import { useWarehouseClosures } from "./warehouse-calendar-context";
 import { InventoryExtensionFlag } from "./inventory-extension-flag";
 import { InventoryShippingPlan } from "./inventory-shipping-plan";
-import { manualDateRange } from "@/lib/inventory/manual-dates";
-import { shippingPlan } from "@/lib/inventory/shipping-policy";
 import type { TransportInput } from "@/lib/inventory/shipping-policy";
 import { InventoryConfirmationForm } from "./inventory-confirmation-form";
 import { postInventorySave } from "@/lib/inventory/save-client";
@@ -71,7 +69,6 @@ export function InventoryBookingEditor({
   const [puzzleOpen, setPuzzleOpen] = useState(false);
   const [monthlyOpen, setMonthlyOpen] = useState(false),
     [monthlyPlanned, setMonthlyPlanned] = useState(false);
-  const warehouseClosures = useWarehouseClosures();
   items = items.filter((i) => i.is_active !== false || i.id === itemId);
   const [transport, setTransport] = useState<TransportInput>(booking.transport ?? { address: "" });
   const router = useRouter();
@@ -217,6 +214,7 @@ export function InventoryBookingEditor({
                   revision: local.case.revision,
                   calendar: {
                     ...form,
+                    ...adminRange(form),
                     key: booking.key,
                     unit_number: number,
                     transport,
@@ -271,6 +269,7 @@ export function InventoryBookingEditor({
           baseline,
           patch: {
             ...form,
+            ...adminRange(form),
             transport,
             screenQuantity: screen,
             ...(status === "hold" && booking.status !== "blocked" ? { holdPhase } : {}),
@@ -656,24 +655,9 @@ export function InventoryBookingEditor({
             </label>
             <InventoryUnitSelect
               label="機器番号"
-              manualRange={local ? undefined : manualDateRange({ ...booking, ...form })}
-              manualSelection={numberSelected || number !== booking.unitNumber || booking.manualUnitOverride === true}
               version={version}
               itemId={form.item_id}
-              from={
-                shippingPlan(
-                  { ...form, transport },
-                  items.find((i) => i.id === form.item_id)?.name ?? "",
-                  warehouseClosures,
-                ).from
-              }
-              to={
-                shippingPlan(
-                  { ...form, transport },
-                  items.find((i) => i.id === form.item_id)?.name ?? "",
-                  warehouseClosures,
-                ).to
-              }
+              {...adminRange(form)}
               group={booking.group}
               value={number}
               onChange={(next) => {
@@ -810,7 +794,7 @@ export function InventoryBookingEditor({
             )}
           />
           <p className="text-[11px] text-slate-500">
-            納品日は利用開始の前日、集荷日は利用終了の翌日に自動設定します。各日付は手動で変更でき、変更した日付は保持します。確保期間にはすべての日付を含めてください。
+            納品日は利用開始の前日、集荷日は利用終了の翌日に自動設定します。各日付は手動で変更でき、変更した日付は保持します。出荷・移動・返却・点検の余裕日数は空き判定に含めません。
           </p>
           <div className="grid grid-cols-2 gap-3">
             {(
@@ -819,8 +803,6 @@ export function InventoryBookingEditor({
                 ["end", "利用終了"],
                 ["delivery", "納品日"],
                 ["pickup", "集荷日"],
-                ["from", "確保開始（出荷・移動を含む）"],
-                ["to", "確保終了（返却・点検を含む）"],
               ] as const
             ).map(([key, label]) => (
               <label key={key} className="text-xs">
@@ -851,8 +833,7 @@ export function InventoryBookingEditor({
               onChange={setAdditions}
               items={items}
               version={version}
-              from={form.from}
-              to={form.to}
+              {...adminRange(form)}
             />
             {additions.length < 20 && (
               <button

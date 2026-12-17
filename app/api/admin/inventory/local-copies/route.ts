@@ -1,3 +1,4 @@
+import { adminLocalBooking } from '@/lib/inventory/admin-reservation';
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { inventoryAccess } from "@/lib/inventory/access";
@@ -113,7 +114,7 @@ async function copy(req: Request, save: boolean) {
       b.equipment_lines,
       localAllocationChoices(b.equipment_lines, undefined, true),
       items,
-      bookings,
+      bookings.map(adminLocalBooking),
       localStart(b),
       localEnd(b),
       [],

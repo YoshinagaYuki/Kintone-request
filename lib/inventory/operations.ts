@@ -81,7 +81,8 @@ export function automaticNumberAvailable(model:InventoryModel,record:InventoryRe
   if(checks.some(d=>number<unitStart(item)||number>=unitStart(item)+(stockOn(item,d)?.usable??0)))return false;
   try{validateNumber(model,candidate,number);}catch{return false;}
  }
- return !automaticSchedule(existing).some(other=>automaticSchedule(candidates).some(s=>s.item_id===other.item_id&&s.unit_number===other.unit_number&&s.group_key!==other.group_key&&s.occupied_from<=other.occupied_to&&s.occupied_to>=other.occupied_from));
+ const schedule=model.adminReservation?slotSchedule:automaticSchedule;
+ return !schedule(existing).some(other=>schedule(candidates).some(s=>s.item_id===other.item_id&&s.unit_number===other.unit_number&&s.group_key!==other.group_key&&s.occupied_from<=other.occupied_to&&s.occupied_to>=other.occupied_from));
 }
 
 export function turnaroundWarnings(candidates:InventoryRecord[],existing:InventoryRecord[]){
@@ -94,9 +95,10 @@ export function turnaroundWarnings(candidates:InventoryRecord[],existing:Invento
  * spans as availability, including extension groups and unit switches. */
 export function automaticPackingScore(model:InventoryModel,record:InventoryRecord,number:number,existing=model.records){
  const related=model.records.filter(r=>r.itemId===record.itemId&&r.booking.group===record.booking.group&&r.booking.key!==record.booking.key);
- const candidates=automaticSchedule([...related,record].map(r=>({...r,booking:{...r.booking,unitNumber:number}})));
+ const schedule=model.adminReservation?slotSchedule:automaticSchedule;
+ const candidates=schedule([...related,record].map(r=>({...r,booking:{...r.booking,unitNumber:number}})));
  const from=candidates.map(s=>s.occupied_from).sort()[0],to=candidates.map(s=>s.occupied_to).sort().at(-1)!;
- const neighbors=automaticSchedule(existing).filter(s=>s.item_id===record.itemId&&s.unit_number===number&&s.group_key!==record.booking.group);
+ const neighbors=schedule(existing).filter(s=>s.item_id===record.itemId&&s.unit_number===number&&s.group_key!==record.booking.group);
  const before=neighbors.filter(s=>s.occupied_to<from).map(s=>s.occupied_to).sort().at(-1),after=neighbors.filter(s=>s.occupied_from>to).map(s=>s.occupied_from).sort()[0];
  const gap=(a:string,b:string)=>Math.max(0,Math.min(365,(Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000-1));
  return(before?gap(before,from):365)+(after?gap(to,after):365);

@@ -1,3 +1,4 @@
+import { adminRange, adminLocalBooking } from '@/lib/inventory/admin-reservation';
 import { parseTransport } from "@/lib/inventory/shipping-policy";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
@@ -10,7 +11,8 @@ export async function POST(req: Request) {
   const a = await inventoryAccess();
   if ("error" in a) return NextResponse.json({ error: a.error }, { status: a.status });
   try {
-    const body = await req.json();
+    const raw = await req.json();
+    const body = {...raw,...adminRange(raw)};
     if (!isCustomCategory(body.business)) throw Error("事業を選択してください");
     const { version, ...operation } = body,
       hash = createHash("sha256").update(JSON.stringify(operation)).digest("hex"),
@@ -53,7 +55,7 @@ export async function POST(req: Request) {
     if (!inputLines.length) throw Error("商品を選択してください");
     const from = body.from || body.delivery || body.start,
       to = body.to || body.pickup || body.end;
-    const lines = allocateLocalLines(inputLines, rawLines, items, bookings, from, to);
+    const lines = allocateLocalLines(inputLines, rawLines, items, bookings.map(adminLocalBooking), from, to);
     if (body.note != null && (typeof body.note !== "string" || body.note.length > 2000))
       throw Error("備考は2,000文字以内で入力してください。");
     const b = localBookingInput({

@@ -1,3 +1,4 @@
+import { adminRange } from '@/lib/inventory/admin-reservation';
 import type { LocalBooking } from "./custom-category";
 import { bookingLines, equipmentLinesInput } from "./local-equipment";
 import { bookingPatch } from "./operations";
@@ -20,7 +21,7 @@ export function localCalendarEdit(
   if (id !== b.id || slot >= b.quantity || b.hidden_slots?.includes(slot))
     throw Error("編集する予定が見つかりません。");
   const registered = b.booking_status === "registered";
-  const patch = bookingPatch(edit, { deferTime: !registered });
+  const patch = bookingPatch({...edit,...adminRange(edit)}, { deferTime: !registered });
   const external = edit.staffExternal === true;
   const matches = staff.filter((s) => s.name.trim() === patch.staff);
   const staffId =
