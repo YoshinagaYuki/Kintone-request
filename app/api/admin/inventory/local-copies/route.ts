@@ -72,7 +72,7 @@ async function copy(req: Request, save: boolean) {
     const fingerprint = createHash("sha256").update(JSON.stringify(operation)).digest("hex");
     const [bookings, context] = await Promise.all([
       loadLocalBookings(db, category, true),
-      readCalendarContext(db, ["stocks", "plans"]),
+      readCalendarContext(db, ["repairs", "stocks", "plans"]),
     ]);
     const prior = bookings.find((r) => r.id === body.id);
     const result = (b: LocalBooking, syncWarning?: string) =>
@@ -98,6 +98,7 @@ async function copy(req: Request, save: boolean) {
     const items = catalog.data.map((item) => ({
       ...item,
       ...stocks.find((s) => s.item_id === item.id),
+      repairs: context.data.repairs.filter((r) => r.item_id === item.id),
       schedule: plans.filter((s) => s.item_id === item.id),
     }));
     b.equipment_lines = allocateLocalLines(

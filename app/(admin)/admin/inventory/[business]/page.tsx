@@ -33,7 +33,7 @@ export default async function Page({
   const snapshot = await readInventorySnapshot(db, (signal) =>
     Promise.all([
       db.from("item_categories").select("code,name").eq("code", business).abortSignal(signal).maybeSingle(),
-      readCalendarContext(db, ["stocks", "plans", "staff", "deadlines"], signal),
+      readCalendarContext(db, ["repairs", "stocks", "plans", "staff", "deadlines"], signal),
       initial.application
         ? db
             .from("inventory_local_applications")
@@ -98,6 +98,7 @@ export default async function Page({
     <main className="inventory-workspace mx-auto w-full max-w-[1900px] px-4 py-4 sm:px-6">
       {items.length ? (
         <CustomInventory
+          repairs={context.data.repairs.filter(r=>ids.has(r.item_id))}
           deadlines={deadlines.filter((d) => d.category === business)}
           category={category.data.code}
           businessName={category.data.name}

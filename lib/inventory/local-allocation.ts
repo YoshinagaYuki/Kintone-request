@@ -17,7 +17,7 @@ export function localAllocationChoices(lines: LocalEquipmentLine[], raw: unknown
   }));
 }
 
-type Reservation = { from: string; to: string; number: number | null };
+type Reservation = { repair?: boolean; from: string; to: string; number: number | null };
 type Demand = {
   from: string;
   to: string;
@@ -83,13 +83,18 @@ export function allocateLocalLines(
   for (const { item, busy, requested } of pools.values()) {
     if (!requested.length) continue;
     const first = unitStart(item);
+    for (const r of item.repairs ?? []) {
+      if (r.start_date <= to && (!r.end_date || r.end_date >= from))
+        busy.push({ from: r.start_date, to: r.end_date ?? to, number: r.unit_number, repair: true });
+    }
     const timeline = new Map<string, number>([[from, 0]]);
     for (const r of [...busy, ...requested]) {
+      const count = "repair" in r && r.repair ? 0 : 1;
       const start = r.from > from ? r.from : from;
-      timeline.set(start, (timeline.get(start) ?? 0) + 1);
+      timeline.set(start, (timeline.get(start) ?? 0) + count);
       if (r.to < to) {
         const after = addDays(r.to, 1);
-        timeline.set(after, (timeline.get(after) ?? 0) - 1);
+        timeline.set(after, (timeline.get(after) ?? 0) - count);
       }
     }
     for (const { effective_date: d } of item.schedule ?? [])
@@ -106,7 +111,17 @@ export function allocateLocalLines(
           limits[i] = Math.min(limits[i], usable);
         }
       }
-      if (needed && occupied > usable) throw Error("空き台数が足りません。機器・日程を確認してください");
+      const unavailable = busy.filter(
+        (r) =>
+          r.repair &&
+          r.from <= d &&
+          d <= r.to &&
+          r.number != null &&
+          r.number >= first &&
+          r.number < first + usable,
+      ).length;
+      if (needed && occupied > usable - unavailable)
+        throw Error("空き台数が足りません。機器・日程を確認してください");
     }
     for (const [i, r] of requested.entries()) {
       if (r.choice === null || r.choice === "unassigned") continue;

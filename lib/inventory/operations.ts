@@ -69,7 +69,7 @@ export function holdBatchInput(body:Record<string,unknown>){
 /** Collection day is day zero: three full days off; next dispatch is day four.
  * Return transit is independently protected by occupiedCycle. */
 export function automaticSchedule(records:InventoryRecord[]){
- return records.filter(r=>!r.deleted).flatMap(r=>unitSegments(r.booking).filter(b=>b.unitNumber!=null).map(b=>{const c=occupiedCycle(b),pickup=b.pickupRequired===false?b.end:b.pickup||b.to;return{item_id:r.itemId,unit_number:b.unitNumber,group_key:b.group,occupied_from:c.from,occupied_to:[c.to,validDate(pickup)?addDays(pickup,3):c.to].sort().at(-1)!};}));
+ return records.filter(r=>!r.deleted).flatMap(r=>unitSegments(r.booking).filter(b=>b.unitNumber!=null).map(b=>{const c=occupiedCycle(b),pickup=b.pickupRequired===false?b.end:b.pickup||b.to;return{item_id:r.itemId,unit_number:b.unitNumber,group_key:b.group,occupied_from:c.from,occupied_to:b.repair?c.to:[c.to,validDate(pickup)?addDays(pickup,3):c.to].sort().at(-1)!};}));
 }
 export function automaticNumberAvailable(model:InventoryModel,record:InventoryRecord,number:number,existing=model.records){
  const related=model.records.filter(r=>r.itemId===record.itemId&&r.booking.group===record.booking.group);

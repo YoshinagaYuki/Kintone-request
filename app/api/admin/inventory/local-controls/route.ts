@@ -1,3 +1,4 @@
+import { repairRecords } from "@/lib/inventory/repairs";
 import { readCalendarContext } from "@/lib/inventory/calendar-context";
 import { readInventoryRows } from "@/lib/inventory/read-pages";
 import { NextResponse } from "next/server";
@@ -37,7 +38,7 @@ async function run(req: Request, read: boolean) {
     if (!(await canManageCategory(a.admin, category))) return invalid();
     const [catalog, context, staff, bookings] = await Promise.all([
       readInventoryRows(() => db.from("item_name_master").select("id,name,unit_number_start").eq("category", category).order("id")),
-      readCalendarContext(db, ["stocks", "plans"]),
+      readCalendarContext(db, ["repairs", "stocks", "plans"]),
       readInventoryRows(() => db.from("staff_members").select("id,name").order("id")),
       loadLocalBookings(db, category),
     ]);
@@ -51,9 +52,11 @@ async function run(req: Request, read: boolean) {
       ...i,
       category,
       ...stocks.find((s) => s.item_id === i.id),
+      repairs: context.data.repairs.filter((r) => r.item_id === i.id),
       schedule: plans.filter((s) => s.item_id === i.id),
     }));
     const allRecords = localBoardRecords(bookings, staff.data, jobs);
+    allRecords.push(...repairRecords(context.data.repairs,items));
     const model: InventoryModel = {
       items,
       allRecords,

@@ -71,7 +71,7 @@ export async function POST(req: Request) {
       throw Error("本登録済みの申請を仮押さえには戻せません。");
     const [catalog, context, existing] = await Promise.all([
       readInventoryRows(() => a.db.from("item_name_master").select("id,name,is_active,unit_number_start").eq("category", category).order("id")),
-      readCalendarContext(a.db, ["stocks", "plans", "staff"]),
+      readCalendarContext(a.db, ["repairs", "stocks", "plans", "staff"]),
       loadLocalBookings(a.db, category),
     ]);
     if (catalog.error || context.error) throw Error("在庫情報を取得できません");
@@ -133,7 +133,8 @@ export async function POST(req: Request) {
       const items = (catalog.data ?? []).map((i) => ({
         ...i,
         ...stocks.find((s) => s.item_id === i.id),
-        schedule: plans.filter((s) => s.item_id === i.id),
+        repairs: context.data.repairs.filter((r) => r.item_id === i.id),
+      schedule: plans.filter((s) => s.item_id === i.id),
       }));
       b.equipment_lines = allocateLocalLines(
         lines,

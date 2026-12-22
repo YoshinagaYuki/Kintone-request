@@ -9,6 +9,7 @@ import type { InventorySyncJob } from "./model";
 // See the security-invoker inventory_calendar_context view. Keep its small
 // reference lists in one read; the booking tables are paged separately.
 type CalendarContext = {
+  repairs: import("./repairs").Repair[];
   stocks: Omit<StockSchedule, "effective_date">[];
   plans: StockSchedule[];
   staff: { id: string; name: string }[];

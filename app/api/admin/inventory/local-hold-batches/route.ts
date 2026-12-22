@@ -36,7 +36,7 @@ export async function POST(req: Request) {
         .eq("is_active", true)
         .is("archived_at", null)
         .order("id")),
-      readCalendarContext(a.db, ["stocks", "plans"]),
+      readCalendarContext(a.db, ["repairs", "stocks", "plans"]),
       loadLocalBookings(a.db, body.business),
     ]);
     if (catalog.error || context.error) throw Error("在庫を確認できません");
@@ -53,6 +53,7 @@ export async function POST(req: Request) {
     const items = (catalog.data ?? []).map((i) => ({
       ...i,
       ...stocks.find((s) => s.item_id === i.id),
+      repairs: context.data.repairs.filter((r) => r.item_id === i.id),
       schedule: plans.filter((s) => s.item_id === i.id),
     }));
     if (!inputLines.length) throw Error("商品を選択してください");

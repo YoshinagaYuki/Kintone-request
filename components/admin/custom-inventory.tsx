@@ -3,6 +3,7 @@ import { canCloseDspEditor } from "./dsp-handover";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { repairRecords } from "@/lib/inventory/repairs";
 import { withHoldDeadlines, type HoldDeadline } from "@/lib/inventory/hold-deadlines";
 import { localBoardRecords } from "@/lib/inventory/local-board";
 import { inventoryRange } from "@/lib/inventory/view-range";
@@ -37,6 +38,7 @@ type Props = {
   memos: Record<string, string>;
   shippingJobs: { booking_id: string; management_no: string | null; status: string; error: string | null }[];
   application?: Partial<LocalBooking> | null;
+  repairs: import("@/lib/inventory/repairs").Repair[];
   deadlines: HoldDeadline[];
 };
 
@@ -55,6 +57,7 @@ export function CustomInventory({
   shippingJobs,
   memos,
   application,
+  repairs,
   deadlines,
 }: Props) {
   const router = useRouter(),
@@ -72,6 +75,7 @@ export function CustomInventory({
       schedule: plans.filter((p) => p.item_id === i.id),
     }));
     const records = withHoldDeadlines(localBoardRecords(bookings, staff, shippingJobs, memos), deadlines);
+    records.push(...repairRecords(repairs,capacityItems));
     return {
       items: capacityItems,
       staff,
@@ -79,7 +83,7 @@ export function CustomInventory({
       allRecords: records,
       version,
     };
-  }, [items, category, stocks, plans, bookings, staff, shippingJobs, memos, deadlines, version]);
+  }, [items, category, stocks, plans, bookings, staff, shippingJobs, memos, repairs, deadlines, version]);
 
   const localEditor = useCallback(
     (key: string, onClose: () => void) => {
