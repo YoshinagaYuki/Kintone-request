@@ -50,7 +50,7 @@ export const InventoryToolbar = memo(function InventoryToolbar({
               rows={rows}
               today={today}
             />
-            <WarehouseReport rows={rows} today={today} businessName={businessName} />
+            <WarehouseReport business={business} rows={rows} today={today} businessName={businessName} />
             <InventoryHoldList model={model} today={today} localEditor={localEditor} />
           </div>
           <InventoryPeriodForm

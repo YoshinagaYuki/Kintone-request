@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
     if(req.nextUrl.searchParams.get('tracking')==='1'){
       const model=await loadInventoryModel(access.db,'',business);
       const rows=deliveryRows(model.records,model.items).filter(row=>row.date>=range.from&&row.date<=range.to);
-      try{return response({tracking:await deliveryTrackingForRental(rows.map(row=>row.managementNo),business),checkedAt:new Date().toISOString()});}
+      try{return response({...(req.nextUrl.searchParams.get("warehouse")==="1"?{rows}:{}),tracking:await deliveryTrackingForRental(rows.map(row=>row.managementNo),business),checkedAt:new Date().toISOString()});}
       catch{return response({error:'配送情報を取得できませんでした。時間をおいて再読み込みしてください。'},502);}
     }
     const result = await createAdminClient().from('inventory_delivery_completions').select(COMPLETION_FIELDS).eq('business', business).gte('delivery_date', range.from).lte('delivery_date', range.to);
