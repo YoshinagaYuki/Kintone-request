@@ -37,8 +37,10 @@ export function RepairManager({
   const total = stockOn(item, start)?.total ?? 0;
   const field = "mt-1 block w-full min-w-0 rounded-lg border border-slate-300 bg-white p-2 text-sm";
   const [revision, setRevision] = useState(0);
+  const [editVersion, setEditVersion] = useState(version);
   const reset = (r: Repair | null) => {
     setRevision((n) => n + 1);
+    setEditVersion(version);
     setEdit(r);
     setItemId(r?.item_id ?? items[0].id);
     setStart(r?.start_date ?? today);
@@ -53,12 +55,20 @@ export function RepairManager({
     }
     window.addEventListener("inventory-repair", open);
     return () => window.removeEventListener("inventory-repair", open);
-  }, [repairs, items, today]);
+  }, [repairs, items, today, version]);
   async function save(form: HTMLFormElement, action = "save") {
     if (saving) return;
     if (
       action === "release" &&
       !confirm(item.name + " " + edit?.unit_number + "号機の貸出停止を解除しますか？")
+    )
+      return;
+    if (
+      action === "delete" &&
+      (!edit ||
+        !confirm(
+          `${item.name} ${edit.unit_number}号機の修理登録（${edit.start_date} 〜 ${edit.end_date ?? "終了日未定"}）を全期間削除しますか？\nこの登録の赤い帯が消えます。ほかの予定は変更されません。`,
+        ))
     )
       return;
     const f = new FormData(form);
@@ -69,11 +79,12 @@ export function RepairManager({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          version,
+          version: editVersion,
           id: edit?.id,
           action,
           item_id: item.id,
-          unit_number: edit?.unit_number ?? Number(f.get("unit")),
+          original_unit_number: edit?.unit_number,
+          unit_number: action === "save" ? Number(f.get("unit")) : edit?.unit_number,
           start_date: start,
           end_date: f.get("end"),
           note: f.get("note"),
@@ -150,16 +161,13 @@ export function RepairManager({
               <select
                 key={item.id}
                 required
-                disabled={!!edit}
+                disabled={saving}
                 name="unit"
                 className={field}
                 defaultValue={edit?.unit_number ?? ""}
               >
                 <option value="">選択</option>
-                {(edit
-                  ? [edit.unit_number]
-                  : Array.from({ length: total }, (_, i) => unitStart(item) + i)
-                ).map((n) => (
+                {Array.from({ length: total }, (_, i) => unitStart(item) + i).map((n) => (
                   <option key={n} value={n}>
                     {n}号機
                   </option>
@@ -190,7 +198,7 @@ export function RepairManager({
             </label>
           </div>
           <p className="rounded-lg bg-rose-50 p-3 text-xs leading-5 text-rose-900">
-            終了日の翌日から貸出できます。終了日が未定の場合は空欄にし、修理後に「貸出を再開」を押してください。既存の予約は移動しません。
+            終了日の翌日から貸出できます。終了日が未定の場合は空欄にしてください。既存の予約は移動しません。
           </p>
           <label className="block">
             修理メモ（任意）
@@ -215,14 +223,14 @@ export function RepairManager({
             >
               {edit ? "変更を保存" : "貸出停止を登録"}
             </button>
-            {edit && (!edit.end_date || edit.end_date >= today) && (
+            {edit && edit.start_date < today && (!edit.end_date || edit.end_date >= today) && (
               <button
                 type="button"
                 disabled={saving}
                 onClick={(e) => save(e.currentTarget.form!, "release")}
                 className="rounded-lg border border-emerald-300 px-3 py-2 font-semibold text-emerald-800"
               >
-                {start > today ? "停止予定を取り消す" : "貸出を再開"}
+                本日から貸出を再開（昨日までの履歴は残す）
               </button>
             )}
             {edit && (
@@ -231,6 +239,19 @@ export function RepairManager({
               </button>
             )}
           </div>
+          {edit && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+              <p className="text-xs text-slate-600">誤登録の場合は、過去の期間も含めて削除できます。</p>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={(e) => save(e.currentTarget.form!, "delete")}
+                className="rounded-lg border border-rose-300 px-3 py-2 font-semibold text-rose-700 hover:bg-rose-50"
+              >
+                修理登録を削除
+              </button>
+            </div>
+          )}
           {!total && !edit && <p>開始日時点の在庫数を設定してください。</p>}
         </form>
         <section className="border-t bg-slate-50 p-5">

@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       (id && !uuid.test(id)) ||
       !Number.isInteger(unit_number) ||
       !Number.isSafeInteger(version) ||
-      !["save", "release"].includes(action)
+      !["save", "release", "delete"].includes(action)
     )
       return fail("商品・機器番号を確認してください");
     const db = createAdminClient();
@@ -54,9 +54,10 @@ export async function POST(req: Request) {
     const ctx = await readCalendarContext(a.db, ["stocks", "plans", "repairs"]);
     if (ctx.error) return fail("在庫を確認できませんでした", 503);
     const existing = ctx.data.repairs.find(
-      (r) => r.id === id && r.item_id === item_id && r.unit_number === unit_number,
+      (r) =>
+        r.id === id && r.item_id === item_id && r.unit_number === (input.original_unit_number ?? unit_number),
     );
-    if ((id || action === "release") && !existing) return stale();
+    if ((id || action !== "save") && !existing) return stale();
     let cancel = false;
     const r: Repair = {
       id: id || "",
@@ -66,7 +67,10 @@ export async function POST(req: Request) {
       end_date: input.end_date || null,
       note: typeof input.note === "string" ? input.note.trim() : "",
     };
-    if (action === "release" && existing) {
+    if (action === "delete" && existing) {
+      cancel = true;
+      Object.assign(r, existing);
+    } else if (action === "release" && existing) {
       const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
       if (existing.end_date && existing.end_date < today) return stale();
       cancel = existing.start_date >= today;
@@ -100,7 +104,7 @@ export async function POST(req: Request) {
       p_actor: a.admin.auth_user_id,
       p_expected: version,
       p_item: item_id,
-      p_unit: unit_number,
+      p_unit: r.unit_number,
       p_start: r.start_date,
       p_end: r.end_date,
       p_note: r.note,

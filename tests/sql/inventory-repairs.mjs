@@ -22,9 +22,11 @@ insert into item_name_master values(${item},'allmight');
 create view inventory_calendar_context with (security_invoker=true) as select 1 as stock;
 `);
   await db.exec(await readFile(root + file, "utf8"));
-  const save = (v, id = "null", cancel = false) =>
+  const change = (await readdir(root)).find((f) => f.endsWith("_inventory_repair_reassignment.sql"));
+  await db.exec(await readFile(root + change, "utf8"));
+  const save = (v, id = "null", cancel = false, unit = 1) =>
     db.query(
-      `select save_inventory_repair(${actor},${v},${item},1,'2027-01-04',null,'test',${id},${cancel}) as id`,
+      `select save_inventory_repair(${actor},${v},${item},${unit},'2027-01-04',null,'test',${id},${cancel}) as id`,
     );
   await assert.rejects(save(1), /access_denied/);
   await db.exec(`insert into admin_business_access values(${actor},10); set role authenticated`);
@@ -33,11 +35,20 @@ create view inventory_calendar_context with (security_invoker=true) as select 1 
   const id = (await save(1)).rows[0].id;
   await assert.rejects(save(1), /stale_inventory/);
   await assert.rejects(save(2), /repair_overlap/);
-  await save(2, "'" + id + "'");
+  await save(2, "'" + id + "'", false, 14);
   await db.exec("reset role");
   const view = async () => (await db.query("select * from inventory_calendar_context")).rows[0];
   assert.equal((await view()).repairs[0].id, id);
-  await save(3, "'" + id + "'", true);
+  assert.equal((await view()).repairs[0].unit_number, 14);
+  const other = (await save(3)).rows[0].id;
+  await assert.rejects(save(4, `'${id}'`), /repair_overlap/);
+  await assert.rejects(save(4, `'${id}'`, true, 1), /stale_inventory/);
+  await save(4, `'${id}'`, true, 14);
+  assert.deepEqual(
+    (await view()).repairs.map((r) => r.id),
+    [other],
+  );
+  await save(5, `'${other}'`, true);
   assert.deepEqual(await view(), { stock: 1, repairs: [] });
   console.log("repair SQL OK");
 } finally {

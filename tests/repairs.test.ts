@@ -73,3 +73,14 @@ test("custom assignment skips a repaired machine and reserve repairs do not redu
   assert.throws(() => allocate(1, 1, 0), /空き/);
   assert.equal(allocate(2, 2, 1)[0].numbers[0], 1);
 });
+test("moving a repair checks the destination and releases the original machine", () => {
+  const moved = { ...repair, unit_number: 2 };
+  const reserved = rental(end);
+  assert.equal(repairConflict([...records, reserved], moved), undefined);
+  reserved.booking.unitNumber = 2;
+  assert.match(repairConflict([...records, reserved], moved)!, /123/);
+  const updated = repairRecords([moved], [item]);
+  const after = { ...model, records: updated, allRecords: updated };
+  assert.equal(automaticNumberAvailable(after, rental(start), 1), true);
+  assert.equal(automaticNumberAvailable(after, rental(start), 2), false);
+});
