@@ -11,16 +11,32 @@ const rec=(key:string,kind:'hold'|'request',number:number,id='source'):Inventory
 test('1035 legacy duplicate resolves to the registered request and preserves its physical number',()=>{const old=rec('hold:old','hold',2),registered=rec('request:new:0','request',8);const source=canonicalCopySource({records:[old,registered]},old);assert.equal(source.booking.key,'request:new:0');assert.equal(source.booking.unitNumber,8);assert.equal(old.booking.unitNumber,2);});
 test('conflicting registered invoices and different dates never guess the source',()=>{const old=rec('hold:old','hold',2),a=rec('request:a:0','request',8),b=rec('request:b:0','request',9,'different');assert.throws(()=>canonicalCopySource({records:[old,a,b]},old));a.booking.end='2026-11-30';assert.throws(()=>canonicalCopySource({records:[old,a]},old));});
 
-test('rental mail keeps applicants, adds the confirmed staff once and isolates the shared CC',()=>{
+test('rental mail keeps applicants, adds the confirmed staff and mailing list once in CC',()=>{
  const applicant='customer@example.com',staff='staff@example.com';
  const addresses=[applicant,'second@example.com'];
  const confirmed=assignedStaffRecipient('担当者',[{name:'担当者',email:staff},{name:'別人',email:'other@example.com'}]);
- assert.deepEqual(rentalRecipients(addresses,confirmed),{to:[...addresses,staff],cc:[RENTAL_REQUIRED_CC]});
+ assert.deepEqual(rentalRecipients(addresses,confirmed),{to:addresses,cc:[RENTAL_REQUIRED_CC,staff]});
  assert.deepEqual(rentalRecipients(addresses),{to:addresses,cc:[RENTAL_REQUIRED_CC]});
  assert.deepEqual(rentalRecipients([...addresses,RENTAL_REQUIRED_CC.toUpperCase()],applicant.toUpperCase()),{to:addresses,cc:[RENTAL_REQUIRED_CC]});
  assert.deepEqual(rentalRecipients([RENTAL_REQUIRED_CC]),{to:[RENTAL_REQUIRED_CC],cc:[]});
 });
 test('the verified staff member has an independent slot and cannot inject a list',()=>{
- assert.equal(rentalRecipients(Array.from({length:20},(_,i)=>i+'@example.com'),'staff@example.com').to.length,21);
+ assert.equal(rentalRecipients(Array.from({length:20},(_,i)=>i+'@example.com'),'staff@example.com').to.length,20);
  assert.throws(()=>rentalRecipients(['a@example.com'],'staff@example.com,other@example.com'));
+});
+
+import {parseApplicantRecipients} from '../lib/email-recipients';
+import {localDetailsInput} from '../lib/inventory/local-business';
+test('To and CC survive custom forms without changing tracking recipients',()=>{
+ const d=localDetailsInput({applicant_email:'a@example.com\nb@example.com',applicant_cc:'c@example.com\nd@example.com',slip_cc:'slip@example.com'});
+ assert.deepEqual(rentalRecipients(d.applicant_email.split(','),'staff@example.com',d.applicant_cc),{
+ to:['a@example.com','b@example.com'],cc:[RENTAL_REQUIRED_CC,'staff@example.com','c@example.com','d@example.com']});
+ assert.equal(d.slip_cc,'slip@example.com');
+});
+test('deduplicate To, CC, verified staff and the mailing list, preserving primary To',()=>{
+ const staff='staff@example.com',primary='a@example.com';
+ assert.deepEqual(rentalRecipients([primary,staff],staff,[primary,staff,RENTAL_REQUIRED_CC,'extra@example.com'].join(',')),{to:[primary],cc:[RENTAL_REQUIRED_CC,staff,'extra@example.com']});
+ assert.deepEqual(rentalRecipients([primary],primary),{to:[primary],cc:[RENTAL_REQUIRED_CC]});
+ assert.equal(parseApplicantRecipients(primary,'bad').ok,false);
+ assert.equal(parseApplicantRecipients(primary,Array.from({length:20},(_,i)=>i+'@example.com').join(',')).ok,false);
 });

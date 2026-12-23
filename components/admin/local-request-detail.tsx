@@ -149,7 +149,8 @@ export async function LocalRequestDetail({
         rows={[
           ["入力者", d?.applicant_name],
           ["電話番号", d?.applicant_phone],
-          ["メールアドレス", d?.applicant_email],
+          ["メールアドレス（To）", d?.applicant_email],
+          ["メールアドレス（CC）", d?.applicant_cc],
           ["担当者", row.staff_name],
         ]}
       />

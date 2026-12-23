@@ -4,7 +4,7 @@ import {reviewAccess,sendStaffReviewMail,ensureStaffReview} from '@/lib/staff-re
 import {approvalFees,savedApprovalFees} from '@/lib/approval-fees';
 import {eventShippingDates,reviewedEventPeriod} from '@/lib/tezukuru-application';
 import {assertKitProducts} from '@/lib/tezukuru-application-server';
-import{parseEmailRecipients}from'@/lib/email-recipients';
+import{parseApplicantRecipients}from'@/lib/email-recipients';
 import{confirmationShippingLabels,SHIPPING_DETAIL_LABELS}from'@/lib/inventory/confirmation-shipping';
 import{refreshTransportAddresses}from'@/lib/inventory/shipping-record';
 import{validateRentalItems,rentalMetadata}from'@/lib/inventory/rental-items';
@@ -65,6 +65,7 @@ export async function editPendingRequest(
     skip_applicant_contact?: boolean;
     applicant_phone?: string;
     applicant_email?: string;
+    applicant_cc?: string;
     company_staff_name?: string;
     rental_status?: string | null;
     rental_plan_id?: string | null;
@@ -153,7 +154,7 @@ export async function editPendingRequest(
   const applicant_name = (body.applicant_name ?? "").toString().trim();
   const omitApplicantContact = (!!copy.data || request.parsed_data?._inventory_skip_applicant_contact === true) && body.skip_applicant_contact === true;
   const applicant_phone = omitApplicantContact ? "" : (body.applicant_phone ?? "").toString().trim();
-  const emailRecipients=parseEmailRecipients((body.applicant_email??" ").toString());
+  const emailRecipients=parseApplicantRecipients((body.applicant_email??" ").toString(),body.applicant_cc);
   const applicant_email=omitApplicantContact?"":emailRecipients.ok?emailRecipients.value:(body.applicant_email??"").toString().trim();
   const company_staff_name = (body.company_staff_name ?? "").toString().trim();
   const rental_status = body.rental_status ?? null;
@@ -296,6 +297,8 @@ export async function editPendingRequest(
 
   if (reviewedPeriod)Object.assign(result.data,reviewedPeriod);
   const transport=refreshTransportAddresses(before,result.data);if(transport)Object.assign(result.data,{_inventory_transport:transport});
+  if (body.applicant_cc !== undefined && emailRecipients.ok && !omitApplicantContact)
+    Object.assign(result.data,{_inventory_applicant_cc:emailRecipients.cc});
   const newParsed = result.data;
 
   // ---- 保存(原子的: 申請更新 + 編集履歴を RPC で1トランザクション実行) ----

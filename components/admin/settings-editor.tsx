@@ -90,8 +90,8 @@ export function SettingsEditor({
 
       <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
         <h3 className="font-semibold">申請・承認メールの宛先（全事業共通）</h3>
-        <p className="mt-2 text-sm">To　申請者・追加のメールアドレス・案件担当者</p>
-        <p className="mt-1 text-sm">CC　{RENTAL_REQUIRED_CC}</p>
+        <p className="mt-2 text-sm">To　申請者・Toに追加した宛先</p>
+        <p className="mt-1 text-sm">CC　CCに追加した宛先・案件担当者・{RENTAL_REQUIRED_CC}</p>
         <p className="mt-2 text-xs text-gray-600">担当者は申請時の入力、承認時の確定内容に従います。外部の自由入力など、登録先が特定できない場合は担当者を宛先に追加しません。伝票番号の通知は別の連絡先を使用します。</p>
       </div>
 

@@ -56,7 +56,7 @@ export async function sendLocalApplicationMail(id: string, kind: "application" |
   const approved = kind === "approval",
     result = await sendMail({
       to: p.details.applicant_email,
-      rental: { staffEmail: staff?.data?.email || undefined },
+      rental: { applicantCc: p.details.applicant_cc, staffEmail: staff?.data?.email || undefined },
       subject: `【${brand.data?.name ?? "レンタル管理"}】${approved ? "貸出内容が確定しました" : "申請を受け付けました"}`,
       text: `${p.details.applicant_name} 様\n\n${approved ? "貸出内容が確定しました。" : "申請を受け付けました。担当者が確認後、ご案内します。この時点では在庫確保・貸出確定ではありません。"}\n\n${number ? "管理番号：" + number + "\n" : ""}店舗・イベント：${p.store_name}\n利用期間：${p.start_date}〜${p.end_date}\n\n内容についてのご相談は弊社担当者へご連絡ください。`,
     });

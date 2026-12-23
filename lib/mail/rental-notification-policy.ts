@@ -1,4 +1,4 @@
-import { parseEmailRecipients } from "../email-recipients";
+import { parseEmailRecipients, parseApplicantRecipients } from "../email-recipients";
 
 export const RENTAL_REQUIRED_CC = "rental-info@unity-corp.jp";
 export function assignedStaffRecipient(
@@ -17,17 +17,26 @@ function staffAddress(value: string) {
   return email;
 }
 
-// Applicant addresses have already passed the 20-address limit. The verified
-// staff member is an independent recipient, not part of that allowance.
-export function rentalRecipients(addresses: string[], staffEmail?: string) {
-  const to = addresses.filter((a) => a.toLowerCase() !== RENTAL_REQUIRED_CC);
-  if (staffEmail) {
-    const staff = staffAddress(staffEmail);
-    if (
-      staff.toLowerCase() !== RENTAL_REQUIRED_CC &&
-      !to.some((e) => e.toLowerCase() === staff.toLowerCase())
-    )
-      to.push(staff);
+// Keep the applicant's primary To. If an extra To is also the assigned
+// staff member, the staff CC takes precedence. Never send two copies.
+export function rentalRecipients(addresses: string[], staffEmail?: string, applicantCc?: string) {
+  const input = parseApplicantRecipients(addresses.join(", "), applicantCc);
+  if (!input.ok) throw Error(input.error);
+  const staff = staffEmail ? staffAddress(staffEmail) : "";
+  const to = input.emails.filter(
+    (email, index) =>
+      email.toLowerCase() !== RENTAL_REQUIRED_CC &&
+      (index === 0 || email.toLowerCase() !== staff.toLowerCase()),
+  );
+  if (!to.length) to.push(RENTAL_REQUIRED_CC);
+  const seen = new Set(to.map((e) => e.toLowerCase()));
+  const cc: string[] = [];
+  for (const email of [RENTAL_REQUIRED_CC, staff, ...input.cc.split(", ")]) {
+    const key = email.toLowerCase();
+    if (email && !seen.has(key)) {
+      cc.push(email);
+      seen.add(key);
+    }
   }
-  return to.length ? { to, cc: [RENTAL_REQUIRED_CC] } : { to: [RENTAL_REQUIRED_CC], cc: [] };
+  return { to, cc };
 }

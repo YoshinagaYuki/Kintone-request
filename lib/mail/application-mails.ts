@@ -1,5 +1,5 @@
 import {isInventoryCreatedRequest} from '../notify/request-origin';
-import {RENTAL_REQUIRED_CC,assignedStaffRecipient} from "@/lib/mail/rental-notification-policy";
+import {assignedStaffRecipient} from "@/lib/mail/rental-notification-policy";
 import {driveVariables} from './drive-links';
 import{approvalMailContent,type ApprovalCorrection}from'./approval-corrections';
 import "server-only";
@@ -116,14 +116,14 @@ export async function sendApplicationMail(
 
   // A free-text name may not resolve yet. Still acknowledge the saved application.
   const staffEmail = await staffAddress(supabase,ctx.staffName ?? '').catch(() => undefined);
-  const result = await sendMail({ to: ctx.applicant_email, subject, text, rental: {staffEmail} });
+  const result = await sendMail({ to: ctx.applicant_email, subject, text, rental: {staffEmail,applicantCc:ctx.parsedData?._inventory_applicant_cc} });
 
   if (result.sent) {
     await supabase
       .from("requests")
       .update({ application_email_sent_at: new Date().toISOString(), application_email_error: null })
       .eq("id", requestId);
-    await recordHistory(supabase, requestId, "email_sent", { kind: "application",cc:[RENTAL_REQUIRED_CC],staffIncluded:!!staffEmail });
+    await recordHistory(supabase, requestId, "email_sent", { kind: "application",cc:result.cc,staffIncluded:!!staffEmail });
   } else if ("error" in result) {
     await supabase
       .from("requests")
@@ -179,14 +179,14 @@ export async function sendApprovalMail(
   }
   const correctionRows=(current?.approval_email_corrections??[]) as ApprovalCorrection[];
   const content=approvalMailContent(subject,text,correctionRows);
-  const result = await sendMail({to:ctx.applicant_email,...content,rental:{staffEmail}});
+  const result = await sendMail({to:ctx.applicant_email,...content,rental:{staffEmail,applicantCc:ctx.parsedData?._inventory_applicant_cc}});
 
   if (result.sent) {
     await supabase
       .from("requests")
       .update({ approval_email_sent_at: new Date().toISOString(), approval_email_error: null })
       .eq("id", requestId);
-    await recordHistory(supabase, requestId, "email_sent", { kind: "approval",corrections:correctionRows,cc:[RENTAL_REQUIRED_CC],staffIncluded:!!staffEmail });
+    await recordHistory(supabase, requestId, "email_sent", { kind: "approval",corrections:correctionRows,cc:result.cc,staffIncluded:!!staffEmail });
   } else if ("error" in result) {
     await supabase
       .from("requests")

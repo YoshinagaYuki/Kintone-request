@@ -3,7 +3,7 @@ import {ensureStaffReview} from '@/lib/staff-review/server';
 import {applyUsageShippingDates} from '@/lib/application-shipping';
 import {eventShippingDates} from '@/lib/tezukuru-application';
 import {assertKitProducts} from '@/lib/tezukuru-application-server';
-import{parseEmailRecipients}from'@/lib/email-recipients';
+import{parseApplicantRecipients}from'@/lib/email-recipients';
 import{validateRentalItems,rentalMetadata}from'@/lib/inventory/rental-items';
 import{rewriteInventoryFmt}from'@/lib/inventory/request-change';
 import{addDays,validDate}from'@/lib/inventory/gantt';
@@ -63,6 +63,7 @@ async function POSTHandler(req: NextRequest) {
     applicant_name?: string;
     applicant_phone?: string;
     applicant_email?: string;
+    applicant_cc?: string;
     company_staff_name?: string;
     rental_status?: string | null;
     rental_plan_id?: string | null;
@@ -84,7 +85,7 @@ async function POSTHandler(req: NextRequest) {
   const raw_text = typeof body.raw_text === "string" ? body.raw_text : "";
   const applicant_name = (body.applicant_name ?? "").toString().trim();
   const applicant_phone = (body.applicant_phone ?? "").toString().trim();
-  const emailRecipients=parseEmailRecipients((body.applicant_email??" ").toString());
+  const emailRecipients=parseApplicantRecipients((body.applicant_email??" ").toString(),body.applicant_cc);
   const applicant_email=emailRecipients.ok?emailRecipients.value:(body.applicant_email??"").toString().trim();
   const company_staff_name = (body.company_staff_name ?? "").toString().trim();
   const rental_status = body.rental_status ?? null;
@@ -272,7 +273,7 @@ async function POSTHandler(req: NextRequest) {
       form_type_id: formType.id,
       form_type_version: formType.version,
       raw_text: effectiveRawText,
-      parsed_data: result.data,
+      parsed_data: {...result.data,_inventory_applicant_cc:emailRecipients.ok?emailRecipients.cc:""},
       status: "pending",
       applicant_name,
       applicant_phone,
@@ -332,7 +333,7 @@ async function POSTHandler(req: NextRequest) {
       formTypeName: formType.name,
       boothName,
       agencyName: result.data["取次店名"] ?? "",
-      parsedData: result.data,
+      parsedData: {...result.data,_inventory_applicant_cc:emailRecipients.ok?emailRecipients.cc:""},
       staffName: company_staff_name || null, // 申請時点は申請入力(確定は承認時)
       customerRequests: customer_requests.trim() || null,
       kintoneAppId: formType.kintone_app_id as number, // 事業別メール判定

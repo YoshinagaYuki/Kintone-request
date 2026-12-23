@@ -16,7 +16,7 @@ import { changedApprovalFees } from "@/lib/approval-fees";
 import { RentalProducts } from "./rental-products";
 import { FormErrorSummary } from "./form-error-summary";
 
-import{parseEmailRecipients}from'@/lib/email-recipients';
+import{parseApplicantRecipients}from'@/lib/email-recipients';
 
 import { useState, useId } from "react";
 import { useRouter, usePathname } from "next/navigation";
@@ -46,6 +46,7 @@ export type AllmightInitialValues = {
   skipApplicantContact?: boolean;
   applicantPhone?: string;
   applicantEmail?: string;
+  applicantCc?: string;
   companyStaffName?: string;
   externalStaff?:boolean;
   agencyName?: string;
@@ -117,6 +118,7 @@ export function AllmightApplyForm({
   const fieldId = (name: string) => `${fieldPrefix}-${name}`;
   const [applicantName, setApplicantName] = useState(iv.applicantName ?? "");
   const [applicantPhone, setApplicantPhone] = useState(iv.applicantPhone ?? "");
+  const [applicantCc,setApplicantCc]=useState(iv.applicantCc??"");
   const [applicantEmail, setApplicantEmail] = useState(iv.applicantEmail ?? "");
   const [companyStaffName, setCompanyStaffName] = useState(iv.companyStaffName ?? "");
   const [externalStaff,setExternalStaff]=useState(iv.externalStaff??false);
@@ -195,7 +197,7 @@ export function AllmightApplyForm({
 
   function hasAnyInput(): boolean {
     return Boolean(
-      applicantName || applicantPhone || applicantEmail || companyStaffName ||
+      applicantName || applicantPhone || applicantEmail || applicantCc || companyStaffName ||
       agencyName || eventBooth || billingMonth || shippingFee || usageStart || usageEnd ||
       deliveryDate || deliveryPostal || deliveryAddress || deliveryReceiver || deliveryContact ||
       pickupDate || pickupPostal || pickupAddress || pickupReceiver || pickupContact ||
@@ -220,7 +222,7 @@ export function AllmightApplyForm({
     const errs: string[] = [];
     if (!(operator || applicantName).trim()) errs.push("入力者氏名を入力してください。");
     if (!omitApplicantContact && !applicantPhone.trim()) errs.push("入力者電話番号を入力してください。");
-    const emailRecipients=parseEmailRecipients(applicantEmail);
+    const emailRecipients=parseApplicantRecipients(applicantEmail,applicantCc);
     if(!omitApplicantContact && !emailRecipients.ok)errs.push(emailRecipients.error);
     if (!companyStaffName.trim()) errs.push("弊社担当者氏名を入力してください。");
 
@@ -321,6 +323,7 @@ export function AllmightApplyForm({
       applicant_name: (operator || applicantName).trim(),
       skip_applicant_contact: omitApplicantContact,
       applicant_phone: omitApplicantContact ? "" : applicantPhone.trim(),
+      applicant_cc: omitApplicantContact ? "" : applicantCc.trim(),
       applicant_email: omitApplicantContact ? "" : applicantEmail.trim(),
       company_staff_name: companyStaffName.trim(),
       ...(inventory?{staff_mode:externalStaff?"external":"master"}:{}),
@@ -378,7 +381,7 @@ export function AllmightApplyForm({
   const req = <span className="text-red-600">*</span>;
   const filledCount = validEquipments(effectiveEquipments).length;
 
-  const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,applicantName,applicantPhone,applicantEmail,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
+  const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,applicantName,applicantPhone,applicantEmail,applicantCc,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,applicantCc:setApplicantCc,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
     <form onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting||!!savedEditJob} className="min-w-0 space-y-6">{mode==='edit'&&!inventory&&iv.monthlyBilling&&requestId&&<MonthlyBillingManager requestId={requestId}/>} {mode==='edit'&&!inventory&&!iv.monthlyBilling&&<ApprovalFeeFields delivery={approvedDeliveryFee} rental={approvedRentalFee} onDelivery={setApprovedDeliveryFee} onRental={setApprovedRentalFee}/>}
@@ -429,8 +432,8 @@ export function AllmightApplyForm({
           </div>
           <div>
             <label htmlFor={fieldId("applicantEmail")} className={labelClass}>メールアドレス {req}</label>
-            <EmailRecipientFields id={fieldId("applicantEmail")} value={applicantEmail} onChange={setApplicantEmail} inputClass={inputClass}/>
-            <p className="mt-1 text-xs text-gray-500">1行に1件入力してください。「＋」で追加できます（20件まで）。申請完了・承認完了メールを入力した全員へお送りします。<br/>配送伝票（伝票番号）に関するメールの送付先は、下の「伝票番号連絡先」に入力してください。</p>
+            <EmailRecipientFields id={fieldId("applicantEmail")} value={applicantEmail} onChange={setApplicantEmail} cc={applicantCc} onCcChange={setApplicantCc} inputClass={inputClass}/>
+            <p className="mt-1 text-xs text-gray-500">申請完了・承認完了メールの宛先をTo・CCに分けて追加できます（合計20件まで）。案件担当者は自動でCCに入ります。<br/>配送伝票（伝票番号）に関するメールの送付先は、下の「伝票番号連絡先」に入力してください。</p>
           </div>
           </>}
               <div>

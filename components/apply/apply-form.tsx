@@ -18,7 +18,7 @@ import { changedApprovalFees } from "@/lib/approval-fees";
 import { RentalProducts } from "./rental-products";
 import { FormErrorSummary } from "./form-error-summary";
 
-import{parseEmailRecipients}from'@/lib/email-recipients';
+import{parseApplicantRecipients}from'@/lib/email-recipients';
 
 import{RentalItemFields,type RentalDraft}from'./rental-item-fields';
 import{validateRentalItems}from'@/lib/inventory/rental-items';
@@ -95,6 +95,7 @@ export type TezukuruInitialValues = {
   skipApplicantContact?: boolean;
   applicantPhone?: string;
   applicantEmail?: string;
+  applicantCc?: string;
   companyStaffName?: string;
   externalStaff?:boolean;
   rentalItems?: RentalDraft[];
@@ -178,6 +179,7 @@ export function ApplyForm({
   // 入力者情報
   const [applicantName, setApplicantName] = useState(iv.applicantName ?? "");
   const [applicantPhone, setApplicantPhone] = useState(iv.applicantPhone ?? "");
+  const [applicantCc,setApplicantCc]=useState(iv.applicantCc??"");
   const [applicantEmail, setApplicantEmail] = useState(iv.applicantEmail ?? "");
   const [companyStaffName, setCompanyStaffName] = useState(iv.companyStaffName ?? "");
   const [externalStaff,setExternalStaff]=useState(iv.externalStaff??false);
@@ -284,7 +286,7 @@ export function ApplyForm({
     // 入力者情報
     if (!(operator || applicantName).trim()) errs.push("入力者氏名を入力してください。");
     if (!omitApplicantContact && !applicantPhone.trim()) errs.push("入力者電話番号を入力してください。");
-    const emailRecipients=parseEmailRecipients(applicantEmail);
+    const emailRecipients=parseApplicantRecipients(applicantEmail,applicantCc);
     if(!omitApplicantContact && !emailRecipients.ok)errs.push(emailRecipients.error);
     if (!companyStaffName.trim()) errs.push("弊社担当者氏名を入力してください。");
 
@@ -416,6 +418,7 @@ export function ApplyForm({
       applicant_name: (operator || applicantName).trim(),
       skip_applicant_contact: omitApplicantContact,
       applicant_phone: omitApplicantContact ? "" : applicantPhone.trim(),
+      applicant_cc: omitApplicantContact ? "" : applicantCc.trim(),
       applicant_email: omitApplicantContact ? "" : applicantEmail.trim(),
       company_staff_name: companyStaffName.trim(),
       ...(inventory?{staff_mode:externalStaff?"external":"master"}:{}),
@@ -471,7 +474,7 @@ export function ApplyForm({
   /** 入力途中かどうか(事業選択に戻る際の確認用) */
   function hasAnyInput(): boolean {
     return Boolean(
-      applicantName || applicantPhone || applicantEmail || companyStaffName ||
+      applicantName || applicantPhone || applicantEmail || applicantCc || companyStaffName ||
       rentalStatus || rentalPlanId || agencyName || boothName || billingMonth ||
       shippingFee || deliveryDate || deliveryPostal || deliveryAddress ||
       deliveryReceiver || deliveryContact || pickupDate || pickupPostal ||
@@ -505,7 +508,7 @@ export function ApplyForm({
   const req = <span className="text-red-600">*</span>;
   const filledProductCount = validProducts(products).length;
 
-  const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
+  const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,applicantCc,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,applicantCc:setApplicantCc,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
     <form onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/>
@@ -617,9 +620,9 @@ export function ApplyForm({
               </div>
               <div>
                 <label htmlFor={fieldId("applicantEmail")} className={labelClass}>メールアドレス {req}</label>
-                <EmailRecipientFields id={fieldId("applicantEmail")} value={applicantEmail} onChange={setApplicantEmail} inputClass={inputClass}/>
+                <EmailRecipientFields id={fieldId("applicantEmail")} value={applicantEmail} onChange={setApplicantEmail} cc={applicantCc} onCcChange={setApplicantCc} inputClass={inputClass}/>
                 <p className="mt-1 text-xs text-gray-500">
-                  1行に1件入力してください。「＋」で追加できます（20件まで）。申請完了・承認完了メールを入力した全員へお送りします。<br/>配送伝票（伝票番号）に関するメールの送付先は、下の「伝票番号連絡先」に入力してください。
+                  申請完了・承認完了メールの宛先をTo・CCに分けて追加できます（合計20件まで）。案件担当者は自動でCCに入ります。<br/>配送伝票（伝票番号）に関するメールの送付先は、下の「伝票番号連絡先」に入力してください。
                 </p>
               </div>
               </>}

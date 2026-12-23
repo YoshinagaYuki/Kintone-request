@@ -24,7 +24,7 @@ import { getAlwaysCcEmails, dedupeEmails } from "@/lib/system-settings";
 export type MailInput = {
   to: string;
   /** 申請関連のみ。追加する担当者はサーバーで担当者マスターから取得する。 */
-  rental?: { staffEmail?: string };
+  rental?: { staffEmail?: string; applicantCc?: string };
   subject: string;
   /** プレーンテキスト本文(HTMLは埋め込まない) */
   text: string;
@@ -43,7 +43,7 @@ export type MailInput = {
 };
 
 export type MailResult =
-  | { sent: true; provider: string }
+  | { sent: true; provider: string; cc?: string[] }
   | { sent: false; skipped: true }
   | { sent: false; error: string };
 
@@ -113,8 +113,8 @@ export async function sendMail(input: MailInput): Promise<MailResult> {
   if(!recipients.ok)return{sent:false,error:recipients.error};
   let envelope;
   try {
-    if(input.rental) envelope=rentalRecipients(recipients.emails,input.rental.staffEmail);
-  } catch { return {sent:false,error:'担当者のメールアドレスを確認してください。'}; }
+    if(input.rental) envelope=rentalRecipients(recipients.emails,input.rental.staffEmail,input.rental.applicantCc);
+  } catch { return {sent:false,error:'メールアドレス（To・CC）を確認してください。'}; }
   const to=envelope?.to??recipients.emails;
   const subject = sanitizeHeader(input.subject);
   const text = input.text;
@@ -136,7 +136,7 @@ export async function sendMail(input: MailInput): Promise<MailResult> {
 
   try {
     await transporter.sendMail({ from, to, subject, text, ...(input.html?{html:input.html}:{}), ...(cc.length ? { cc } : {}) });
-    return { sent: true, provider: "smtp" };
+    return { sent: true, provider: "smtp", ...(input.rental ? {cc} : {}) };
   } catch (err) {
     // エラーメッセージに宛先が含まれ得るためログには出さず、呼び出し元へ返す
     return {

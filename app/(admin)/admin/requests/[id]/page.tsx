@@ -566,11 +566,12 @@ export default async function RequestDetailPage({
               <td className="break-all px-4 py-2">
                 {request.applicant_email ? (
                   <a href={`mailto:${request.applicant_email}`} className="text-blue-600 hover:underline">
-                    {request.applicant_email}
+                    To　{request.applicant_email}
                   </a>
                 ) : (
                   "-"
                 )}
+                {request.parsed_data?._inventory_applicant_cc && <div>CC　{String(request.parsed_data._inventory_applicant_cc)}</div>}
               </td>
             </tr>
             <tr>
