@@ -1,19 +1,7 @@
 import {silentNotificationKind} from './request-origin';
-/**
- * 新規申請の通知オーケストレーション。
- *
- * 第4段階で「事業別の振り分け」を導入:
- *   1) 事業別Push(担当事業一致 + 利用中 + Push通知ON の管理者端末のみ)
- *   2) 管理者メール(担当事業一致 + 利用中 + メール通知ON の管理者)
- *   3) 担当者メール(申請の担当者名が担当者マスターと完全一致・1件・公開中・有効メール)
- *
- * ・各通知は独立して try/catch。失敗しても throw せず、申請受付は失敗させない(ログのみ)。
- * ・管理者/担当者メールには必須の社内CCを付ける。
- * ・Google Chat / LINE(登録完了通知)は別系統(notifyRegistration)で現状維持。
- */
-
+// Push stays business-specific. One internal email reaches the staff member
+// and the rental list, without separate mail to individual administrators.
 import { sendPushToBusiness } from "./push";
-import { sendAdminNewRequestMail } from "./admin-mail";
 import { sendStaffNewRequestMail } from "./staff-mail";
 
 /** 新規申請通知の内容 */
@@ -86,16 +74,9 @@ export async function notifyNewRequest(n: NewRequestNotification): Promise<void>
     console.error("[notify] 事業別Pushに失敗しました:", err instanceof Error ? err.message : err);
   }
 
-  // 2) 管理者メール(事業別)
+  // 2) 担当者とメーリスへの通知(完全一致1件)
   try {
-    await sendAdminNewRequestMail(n);
-  } catch (err) {
-    console.error("[notify] 管理者メールに失敗しました:", err instanceof Error ? err.message : err);
-  }
-
-  // 3) 担当者メール(完全一致1件)
-  try {
-    if(!n.skipStaffNotification)await sendStaffNewRequestMail(n);
+    await sendStaffNewRequestMail(n);
   } catch (err) {
     console.error("[notify] 担当者メールに失敗しました:", err instanceof Error ? err.message : err);
   }

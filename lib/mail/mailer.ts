@@ -1,3 +1,4 @@
+import {rentalRecipients} from './rental-notification-policy';
 import{parseEmailRecipients}from'../email-recipients';
 import "server-only";
 
@@ -22,6 +23,8 @@ import { getAlwaysCcEmails, dedupeEmails } from "@/lib/system-settings";
 
 export type MailInput = {
   to: string;
+  /** 申請関連のみ。追加する担当者はサーバーで担当者マスターから取得する。 */
+  rental?: { staffEmail?: string };
   subject: string;
   /** プレーンテキスト本文(HTMLは埋め込まない) */
   text: string;
@@ -108,7 +111,11 @@ function getTransporter(): Transporter | null {
 export async function sendMail(input: MailInput): Promise<MailResult> {
   const recipients=parseEmailRecipients(input.to);
   if(!recipients.ok)return{sent:false,error:recipients.error};
-  const to=recipients.emails;
+  let envelope;
+  try {
+    if(input.rental) envelope=rentalRecipients(recipients.emails,input.rental.staffEmail);
+  } catch { return {sent:false,error:'担当者のメールアドレスを確認してください。'}; }
+  const to=envelope?.to??recipients.emails;
   const subject = sanitizeHeader(input.subject);
   const text = input.text;
 
@@ -125,7 +132,7 @@ export async function sendMail(input: MailInput): Promise<MailResult> {
   // CC合流: 既存CC(呼び出し側) + 常時CC(system_settings)。
   // ・大文字小文字を無視して重複排除。To と同一のアドレスもCCから除外。
   // ・常時CCの取得失敗はログのみで、To への送信は継続する(安全側)。
-  const cc = await buildCcList(input.cc, to, input.skipAlwaysCc === true);
+  const cc = envelope?.cc ?? await buildCcList(input.cc, to, input.skipAlwaysCc === true);
 
   try {
     await transporter.sendMail({ from, to, subject, text, ...(input.html?{html:input.html}:{}), ...(cc.length ? { cc } : {}) });

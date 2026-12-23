@@ -2,7 +2,6 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {unitPuzzlePreview,type PuzzleGroup} from '../lib/inventory/unit-puzzle';
 import {prepareUnitPuzzle} from '../lib/inventory/unit-puzzle-server';
-import {approvalCcRecipients,RENTAL_REQUIRED_CC} from '../lib/mail/rental-notification-policy';
 const group=(key:string,number:number,start='2026-12-12',end='2026-12-13'):PuzzleGroup=>({key,group:key,itemId:'item',number,movable:true,entries:[{key,store:key,managementNo:'1204',kind:'request',status:'registered',start,end,from:'2026-12-10',to:'2026-12-15'}]});
 test('moving 6 into an occupied 2 explains the blocker, and a direct swap resolves it',()=>{
  const groups=[group('a',6),group('b',2)];assert.deepEqual(unitPuzzlePreview(groups,[{key:'a',number:2}]).conflicts,[{a:'a',b:'b',number:2}]);
@@ -25,12 +24,6 @@ test('number reassignment preserves every date, invoice, parsed identity and all
  const p=prepareUnitPuzzle(model,'item',[{key:'a',number:2},{key:'b',number:6}]);
  assert.equal(JSON.stringify(model),before);assert.deepEqual(p.candidates.map(r=>[r.booking.unitNumber,r.booking.start,r.booking.end,r.booking.managementNo]),[[2,'2026-12-12','2026-12-13','1204'],[6,'2026-12-12','2026-12-13','1204']]);assert.equal(p.assignments[0].previous_number,6);
  assert.throws(()=>prepareUnitPuzzle(model,'item',[{key:'a',number:2}]));assert.throws(()=>prepareUnitPuzzle(model,'item',[{key:'a',number:7}]));
-});
-test('approval mail CC includes the exact confirmed master staff and the mandatory CC; never guesses external addresses',()=>{
- const staff=[{name:'担当者',email:'staff@example.com',is_active:true},{name:'別人',email:'other@example.com',is_active:true}];
- assert.deepEqual(approvalCcRecipients('担当者',false,staff),[RENTAL_REQUIRED_CC,'staff@example.com']);assert.deepEqual(approvalCcRecipients('外部企業 山田',true,staff),[RENTAL_REQUIRED_CC]);
- assert.throws(()=>approvalCcRecipients('未登録',false,staff));assert.throws(()=>approvalCcRecipients('担当者',false,[{name:'担当者',email:null}]));
- assert.deepEqual(approvalCcRecipients('担当者',false,[{name:'担当者',email:RENTAL_REQUIRED_CC}]),[RENTAL_REQUIRED_CC]);
 });
 import {layoutBoard,bookingOn} from '../lib/inventory/board';
 test('a confirmed tight rotation stays in the actual numbered row and usage remains visible over another shipping buffer',()=>{

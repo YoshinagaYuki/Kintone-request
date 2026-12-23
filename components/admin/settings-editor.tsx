@@ -1,4 +1,5 @@
 "use client";
+import {RENTAL_REQUIRED_CC} from "@/lib/mail/rental-notification-policy";
 import {DriveLibraryEditor} from './drive-library-editor';
 import {type DriveLibraries,validateDriveLinks,driveSettingKey} from '@/lib/mail/drive-links';
 
@@ -14,35 +15,16 @@ import { useRouter } from "next/navigation";
 export function SettingsEditor({
   minimumOrderQuantity,
   driveLinks,
-  alwaysCcEmails = [],
 }: {
   minimumOrderQuantity: number;
   driveLinks: DriveLibraries;
-  alwaysCcEmails?: string[];
 }) {
   const router = useRouter();
   const [minQty, setMinQty] = useState(String(minimumOrderQuantity));
   const [libraries,setLibraries]=useState(driveLinks);
-  // 常時CC(1アドレス1行の管理UI)。最低1行の空欄を表示
-  const [ccEmails, setCcEmails] = useState<string[]>(
-    alwaysCcEmails.length > 0 ? alwaysCcEmails : [""]
-  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-
-  function updateCc(i: number, v: string) {
-    setCcEmails((prev) => prev.map((e, idx) => (idx === i ? v : e)));
-  }
-  function addCc() {
-    setCcEmails((prev) => [...prev, ""]);
-  }
-  function removeCc(i: number) {
-    setCcEmails((prev) => {
-      const next = prev.filter((_, idx) => idx !== i);
-      return next.length > 0 ? next : [""];
-    });
-  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -58,7 +40,6 @@ export function SettingsEditor({
           minimum_order_quantity: minQty,
           [driveSettingKey('allmight')]: libraries.allmight,
           [driveSettingKey('tezukuru')]: libraries.tezukuru,
-          always_cc_emails: ccEmails.map((e) => e.trim()).filter((e) => e.length > 0),
         }),
       });
       if (!res.ok) {
@@ -108,37 +89,10 @@ export function SettingsEditor({
       <DriveLibraryEditor libraries={libraries} onChange={value=>{setLibraries(value);setSaved(false);}}/>
 
       <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <label className="block text-sm font-medium text-gray-700">常時CCメールアドレス</label>
-        <p className="mt-1 text-xs text-gray-500">
-          ここに登録したメールアドレスを、システムから送信するメール(申請完了・承認完了など)のCCへ自動追加します。空欄の場合は常時CCなし。
-        </p>
-        <div className="mt-3 space-y-2">
-          {ccEmails.map((email, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => updateCc(i, e.target.value)}
-                placeholder="seikyu@example.com"
-                className="w-full max-w-md rounded-md border border-gray-300 bg-white p-2.5 text-sm focus:border-blue-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => removeCc(i)}
-                className="shrink-0 rounded-md border border-gray-300 px-3 py-2 text-xs text-gray-600 hover:bg-gray-50"
-              >
-                削除
-              </button>
-            </div>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={addCc}
-          className="mt-2 rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
-        >
-          ＋ メールアドレスを追加
-        </button>
+        <h3 className="font-semibold">申請・承認メールの宛先（全事業共通）</h3>
+        <p className="mt-2 text-sm">To　申請者・追加のメールアドレス・案件担当者</p>
+        <p className="mt-1 text-sm">CC　{RENTAL_REQUIRED_CC}</p>
+        <p className="mt-2 text-xs text-gray-600">担当者は申請時の入力、承認時の確定内容に従います。外部の自由入力など、登録先が特定できない場合は担当者を宛先に追加しません。伝票番号の通知は別の連絡先を使用します。</p>
       </div>
 
       <button

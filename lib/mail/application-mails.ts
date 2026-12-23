@@ -1,5 +1,5 @@
 import {isInventoryCreatedRequest} from '../notify/request-origin';
-import {RENTAL_REQUIRED_CC,approvalCcRecipients} from "@/lib/mail/rental-notification-policy";
+import {RENTAL_REQUIRED_CC,assignedStaffRecipient} from "@/lib/mail/rental-notification-policy";
 import {driveVariables} from './drive-links';
 import{approvalMailContent,type ApprovalCorrection}from'./approval-corrections';
 import "server-only";
@@ -86,6 +86,12 @@ function baseVars(ctx: ApplicantContext, dateVarName: string, isoDate: string) {
 /**
  * 申請完了メール(申請登録直後)。二重送信は application_email_sent_at で防止。
  */
+async function staffAddress(db: SupabaseClient, name: string) {
+  const staff = await db.from('staff_members').select('name,email,is_active').eq('is_active',true);
+  if (staff.error) throw Error('担当者マスタを取得できません');
+  return assignedStaffRecipient(name, staff.data ?? []);
+}
+
 export async function sendApplicationMail(
   supabase: SupabaseClient,
   requestId: string,
@@ -108,14 +114,16 @@ export async function sendApplicationMail(
   const subject = renderTemplate(template.subject, vars);
   const text = renderTemplate(template.body, vars);
 
-  const result = await sendMail({ to: ctx.applicant_email, subject, text,cc:[RENTAL_REQUIRED_CC] });
+  // A free-text name may not resolve yet. Still acknowledge the saved application.
+  const staffEmail = await staffAddress(supabase,ctx.staffName ?? '').catch(() => undefined);
+  const result = await sendMail({ to: ctx.applicant_email, subject, text, rental: {staffEmail} });
 
   if (result.sent) {
     await supabase
       .from("requests")
       .update({ application_email_sent_at: new Date().toISOString(), application_email_error: null })
       .eq("id", requestId);
-    await recordHistory(supabase, requestId, "email_sent", { kind: "application" });
+    await recordHistory(supabase, requestId, "email_sent", { kind: "application",cc:[RENTAL_REQUIRED_CC],staffIncluded:!!staffEmail });
   } else if ("error" in result) {
     await supabase
       .from("requests")
@@ -158,18 +166,27 @@ export async function sendApprovalMail(
   const subject = renderTemplate(template.subject, vars);
   const text = renderTemplate(template.body, vars);
 
-  let cc=[RENTAL_REQUIRED_CC];
-  if([10,49].includes(ctx.kintoneAppId??0)&&current.approved_staff_external!==true){try{const staff=await supabase.from('staff_members').select('name,email,is_active').eq('is_active',true);if(staff.error)throw Error('担当者マスタを取得できません');cc=approvalCcRecipients(current.approved_staff_name||ctx.staffName||'',current.approved_staff_external===true,staff.data??[]);}catch(e){const error=e instanceof Error?e.message:'担当者のCCを確認できません';await supabase.from('requests').update({approval_email_error:error}).eq('id',requestId);await recordHistory(supabase,requestId,'email_failed',{kind:'approval',error});return{sent:false,error};}}
+  let staffEmail: string | undefined;
+  if ([10,49].includes(ctx.kintoneAppId ?? 0) && !current.approved_staff_external) {
+    try {
+      staffEmail=await staffAddress(supabase,current.approved_staff_name || ctx.staffName || '');
+    } catch(e) {
+      const error=e instanceof Error?e.message:'担当者の宛先を確認できません';
+      await supabase.from('requests').update({approval_email_error:error}).eq('id',requestId);
+      await recordHistory(supabase, requestId,'email_failed',{kind:'approval',error});
+      return {sent:false,error};
+    }
+  }
   const correctionRows=(current?.approval_email_corrections??[]) as ApprovalCorrection[];
   const content=approvalMailContent(subject,text,correctionRows);
-  const result = await sendMail({to:ctx.applicant_email,...content,cc});
+  const result = await sendMail({to:ctx.applicant_email,...content,rental:{staffEmail}});
 
   if (result.sent) {
     await supabase
       .from("requests")
       .update({ approval_email_sent_at: new Date().toISOString(), approval_email_error: null })
       .eq("id", requestId);
-    await recordHistory(supabase, requestId, "email_sent", { kind: "approval",corrections:correctionRows,cc });
+    await recordHistory(supabase, requestId, "email_sent", { kind: "approval",corrections:correctionRows,cc:[RENTAL_REQUIRED_CC],staffIncluded:!!staffEmail });
   } else if ("error" in result) {
     await supabase
       .from("requests")

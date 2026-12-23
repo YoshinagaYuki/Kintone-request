@@ -280,7 +280,7 @@ export function AdminUsersManager({
                     {u.allBusinesses ? (
                       <>
                         <span className="font-semibold text-indigo-700">全事業を操作可能</span>
-                        <div className="mt-1 text-gray-500">通知対象　{businessLabels(u.form_type_ids)}</div>
+                        <div className="mt-1 text-gray-500">プッシュ通知対象　{businessLabels(u.form_type_ids)}</div>
                       </>
                     ) : businessLabels(u.form_type_ids)}
                     {currentRole === "master" && (
@@ -296,7 +296,7 @@ export function AdminUsersManager({
                   {/* 通知 */}
                   <td role="cell" data-label="通知" className="px-4 py-2 text-xs"><div className="management-cell-content">
                     <div>Push: {u.push_notify_enabled ? "ON" : "OFF"}</div>
-                    <div>メール: {u.email_notify_enabled ? "ON" : "OFF"}</div>
+                    <div>申請通知はメーリス宛</div>
                   </div></td>
 
                   {/* 状態 */}
@@ -497,7 +497,6 @@ function BizNotifyDialog({
 }) {
   const [ids, setIds] = useState<string[]>(user.form_type_ids);
   const [push, setPush] = useState(user.push_notify_enabled);
-  const [mail, setMail] = useState(user.email_notify_enabled);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -514,7 +513,6 @@ function BizNotifyDialog({
         body: JSON.stringify({
           form_type_ids: ids,
           push_notify_enabled: push,
-          email_notify_enabled: mail,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -558,10 +556,7 @@ function BizNotifyDialog({
               <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} className="h-4 w-4 accent-blue-600" />
               プッシュ通知を受け取る
             </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={mail} onChange={(e) => setMail(e.target.checked)} className="h-4 w-4 accent-blue-600" />
-              メール通知を受け取る
-            </label>
+            <p className="text-xs text-gray-500">申請通知メールは共通メーリスに届きます。管理者個人への別送はありません。</p>
           </div>
         </fieldset>
 
@@ -595,7 +590,6 @@ function InviteDialog({
   const [email, setEmail] = useState("");
   const [bizIds, setBizIds] = useState<string[]>([]);
   const [push, setPush] = useState(true);
-  const [mail, setMail] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -624,7 +618,6 @@ function InviteDialog({
             ? {
                 form_type_ids: bizIds,
                 push_notify_enabled: push,
-                email_notify_enabled: mail,
               }
             : {}),
         }),
@@ -693,10 +686,7 @@ function InviteDialog({
                     <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} className="h-4 w-4 accent-blue-600" />
                     プッシュ通知を受け取る
                   </label>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={mail} onChange={(e) => setMail(e.target.checked)} className="h-4 w-4 accent-blue-600" />
-                    メール通知を受け取る
-                  </label>
+                  <p className="text-xs text-gray-500">申請通知メールは共通メーリスに届きます。管理者個人への別送はありません。</p>
                 </div>
               </fieldset>
             </>

@@ -4,7 +4,6 @@ import { SettingsEditor } from "@/components/admin/settings-editor";
 import {
   getMinimumOrderQuantity,
   getDriveLinks,
-  getAlwaysCcEmails,
 } from "@/lib/system-settings";
 
 export const dynamic = "force-dynamic";
@@ -16,12 +15,11 @@ export const dynamic = "force-dynamic";
  */
 export default async function SettingsPage() {
   const supabase = await createClient();
-  const [minimumOrderQuantity, tezukuruLinks, allmightLinks, alwaysCcEmails] =
+  const [minimumOrderQuantity, tezukuruLinks, allmightLinks] =
     await Promise.all([
       getMinimumOrderQuantity(supabase),
       getDriveLinks(supabase,'tezukuru'),
       getDriveLinks(supabase,'allmight'),
-      getAlwaysCcEmails(supabase),
     ]);
 
   return (
@@ -34,7 +32,6 @@ export default async function SettingsPage() {
       <SettingsEditor
         minimumOrderQuantity={minimumOrderQuantity}
         driveLinks={{tezukuru:tezukuruLinks,allmight:allmightLinks}}
-        alwaysCcEmails={alwaysCcEmails}
       />
     </main>
   );
