@@ -1,3 +1,4 @@
+import { RequestOverview, sectionTone, groupRequestFields } from "@/components/admin/request-overview";
 import {salesLabel} from "@/lib/sales-month";
 import {LocalRequestDetail} from "@/components/admin/local-request-detail";
 import {localRequestKey} from "@/lib/rental-requests";
@@ -138,7 +139,7 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="request-detail-section mt-6 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+    <section data-tone={sectionTone(title)} className="request-detail-section mt-6 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
       <h2 className="border-b border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-semibold text-gray-700">
         {title}
       </h2>
@@ -383,13 +384,48 @@ export default async function RequestDetailPage({
   const approvalShipping=requestShipping(request,request.form_types?.kintone_app_id??0);
   const copyShippingIssues=request.status==='pending'&&!isDeleted&&approvalShipping?shippingAddressIssues({...approvalShipping.dates,transport:approvalShipping.transport}):[];
 
+  const dates = approvalShipping?.dates;
+  const groups = groupRequestFields(parsedEntries);
+  const hasShipping = groups.has("配送") || groups.has("集荷");
+  const showGroup = (title: string) => {
+    const rows = groups.get(title);
+    if (!rows) return null;
+    return <SectionCard title={title}>
+      <dl className="case-fields">
+        {rows.map(([label,value])=>{
+          const address = label===FMT_LABELS.deliveryContact ? parsed[FMT_LABELS.deliveryAddress] :
+            label===FMT_LABELS.pickupContact ? parsed[FMT_LABELS.pickupAddress] :
+            label===FMT_LABELS.emergencyPhone ? parsed[FMT_LABELS.deliveryAddress] : undefined;
+          const shown = !isAllmight && [FMT_LABELS.deliveryContact,FMT_LABELS.pickupContact,FMT_LABELS.emergencyPhone].some(key=>key===label)
+            ? formatPhoneNumber(String(value??""),address??"") : value;
+          return <div key={label}><dt>{label==="◯月分として請求"?"請求対象年月":label==="to"?"伝票番号 To":label==="cc"?"伝票番号 CC":label==="配送日付"?"納品日":label==="集荷日付"?"集荷日":label}</dt>
+            <dd>{shown==null||shown===""?"—":typeof shown==="object"?JSON.stringify(shown):String(shown)}</dd></div>;
+        })}
+      </dl>
+    </SectionCard>;
+  };
+  const action = !isDeleted && !isProcessing && canManage && !reviewBlocksRegistration(request.staff_review_state)
+    ? request.status==="pending"?"承認・確認":request.status==="register_failed"?"再実行へ":undefined
+    : undefined;
   return (
-    <main className="request-detail mx-auto w-full max-w-4xl px-4 py-8 sm:py-10">
+    <main id="case-top" className="request-detail mx-auto w-full max-w-5xl px-4 py-8 sm:py-10">
       <RequestHeading brand={request.form_types?.name ?? "-"} status={request.status}
         editHref={canManage && !isDeleted && !isProcessing &&
           ((request.status==="pending" && !request.kintone_record_id && !hasExtension) ||
             (request.status==="registered" && !!request.kintone_record_id && isShippingBusiness))
           ? `/admin/requests/${request.id}/edit` : undefined}
+      />
+      <RequestOverview
+        store={dates?.store||parsed["イベントブース名"]||parsed["イベントブース"]||parsed["取次店名"]}
+        staff={dates?.staff||request.approved_staff_name||staffInputRaw}
+        number={request.management_no}
+        products={request.form_types?.kintone_app_id===49
+          ? rentalRows.map(l=>l.name+" × "+l.quantity)
+          : approvalShipping?.names??[]}
+        start={dates?.start||parsed["利用開始日"]} end={dates?.end||parsed["利用最終日"]}
+        delivery={dates?.deliveryRequired===false?"手配なし":dates?.delivery||parsed["配送日付"]}
+        pickup={dates?.pickupRequired===false?"手配なし":dates?.pickup||parsed["集荷日付"]}
+        month={request.sales_month||parsed[FMT_LABELS.billingMonth]} shipping={hasShipping} action={action} history
       />
       <InventoryCopyPanel requestId={request.id} shippingIssues={copyShippingIssues}/>
       <InventorySyncStatus jobs={inventoryJobs.data??[]}/>
@@ -535,7 +571,38 @@ export default async function RequestDetailPage({
         </div>
       )}
 
+      <div id="case-info">
+      {/* お客様からの要望(承認画面でも表示・改行保持) */}
+      {request.customer_requests && (
+        <SectionCard title="お客様からの要望">
+          <p className="whitespace-pre-wrap break-words p-4 text-sm leading-relaxed">
+            {request.customer_requests}
+          </p>
+        </SectionCard>
+      )}
+
+      {/* メール送信状況 */}
+      {(request.application_email_error || request.approval_email_error) && (
+        <div className="mt-4 rounded-md border border-orange-300 bg-orange-50 p-3 text-sm text-orange-800">
+          <p className="font-semibold">メール送信エラー</p>
+          {request.application_email_error && (
+            <p className="mt-1">申請完了メール: {request.application_email_error}</p>
+          )}
+          {request.approval_email_error && (
+            <p className="mt-1">承認完了メール: {request.approval_email_error}</p>
+          )}
+        </div>
+      )}
+
+      {request.form_types?.kintone_app_id===49&&<><SectionCard title="レンタル品・台数"><div className="p-4">{rentalReadError?<p className="text-sm text-amber-800">レンタル品の現在の情報を取得できませんでした。在庫表から確認してください。</p>:rentalRows.length?<ul className="space-y-2">{rentalRows.map(l=><li key={l.item_id} className="flex items-center justify-between gap-3 rounded-xl bg-indigo-50 px-3 py-3 text-sm"><span>{l.name}{l.inactive&&<span className="ml-2 text-xs text-slate-500">削除済み・履歴保持</span>}</span><strong className="shrink-0 text-indigo-700">{l.quantity}台</strong></li>)}</ul>:<p className="text-sm text-slate-500">今回の追加貸出はありません。</p>}<p className="mt-3 text-xs text-slate-500">ガントチャートで管理する貸出キットです。下の教材の商品数量とは別に管理します。</p></div></SectionCard><SectionCard title="商品・教材の数量"><ul className="divide-y p-4">{Array.from({length:10},(_,i)=>i+1).filter(i=>parsed[`コンテンツ${i}`]).map(i=><li key={i} className="flex justify-between gap-3 py-2 text-sm"><span>{request.approved_contents?.[`コンテンツ${i}`]??parsed[`コンテンツ${i}`]}</span><span className="shrink-0 font-semibold">{parsed[`数量${i}`]??'未記載'}</span></li>)}</ul></SectionCard></>}
+
+        {showGroup("申請内容")}
+        {!parsedEntries.length && <p className="mt-4">申請項目がありません。</p>}
+        {hasShipping && <div id="case-shipping" className="case-pair">{showGroup("配送")}{showGroup("集荷")}</div>}
+        <div className="case-pair">{showGroup("連絡先")}{showGroup("請求・費用")}</div>
+      </div>
       {(request.parsed_data?._approved_delivery_fee!=null||request.parsed_data?._internal_rental_fee!=null)&&<SectionCard title="登録時の費用"><dl className="grid gap-3 p-4 text-sm sm:grid-cols-2"><div><dt className="text-slate-500">配送費（kintone連携）</dt><dd className="mt-1 font-semibold">{request.parsed_data?._approved_delivery_fee!=null?`${Number(request.parsed_data._approved_delivery_fee).toLocaleString('ja-JP')}円`:'未入力'}</dd></div><div><dt className="text-slate-500">レンタル費用（社内保存のみ）</dt><dd className="mt-1 font-semibold">{request.parsed_data?._internal_rental_fee!=null?`${Number(request.parsed_data._internal_rental_fee).toLocaleString('ja-JP')}円`:'未入力'}</dd></div></dl></SectionCard>}
+      <div id="case-person" />
       {/* 入力者情報 */}
       <SectionCard title="入力者情報">
         <table className="w-full text-sm">
@@ -698,66 +765,6 @@ export default async function RequestDetailPage({
         </SectionCard>
       )}
 
-      {/* お客様からの要望(承認画面でも表示・改行保持) */}
-      {request.customer_requests && (
-        <SectionCard title="お客様からの要望">
-          <p className="whitespace-pre-wrap break-words p-4 text-sm leading-relaxed">
-            {request.customer_requests}
-          </p>
-        </SectionCard>
-      )}
-
-      {/* メール送信状況 */}
-      {(request.application_email_error || request.approval_email_error) && (
-        <div className="mt-4 rounded-md border border-orange-300 bg-orange-50 p-3 text-sm text-orange-800">
-          <p className="font-semibold">メール送信エラー</p>
-          {request.application_email_error && (
-            <p className="mt-1">申請完了メール: {request.application_email_error}</p>
-          )}
-          {request.approval_email_error && (
-            <p className="mt-1">承認完了メール: {request.approval_email_error}</p>
-          )}
-        </div>
-      )}
-
-      {request.form_types?.kintone_app_id===49&&<><SectionCard title="レンタル品・台数"><div className="p-4">{rentalReadError?<p className="text-sm text-amber-800">レンタル品の現在の情報を取得できませんでした。在庫表から確認してください。</p>:rentalRows.length?<ul className="space-y-2">{rentalRows.map(l=><li key={l.item_id} className="flex items-center justify-between gap-3 rounded-xl bg-indigo-50 px-3 py-3 text-sm"><span>{l.name}{l.inactive&&<span className="ml-2 text-xs text-slate-500">削除済み・履歴保持</span>}</span><strong className="shrink-0 text-indigo-700">{l.quantity}台</strong></li>)}</ul>:<p className="text-sm text-slate-500">今回の追加貸出はありません。</p>}<p className="mt-3 text-xs text-slate-500">ガントチャートで管理する貸出キットです。下の教材の商品数量とは別に管理します。</p></div></SectionCard><SectionCard title="商品・教材の数量"><ul className="divide-y p-4">{Array.from({length:10},(_,i)=>i+1).filter(i=>parsed[`コンテンツ${i}`]).map(i=><li key={i} className="flex justify-between gap-3 py-2 text-sm"><span>{request.approved_contents?.[`コンテンツ${i}`]??parsed[`コンテンツ${i}`]}</span><span className="shrink-0 font-semibold">{parsed[`数量${i}`]??'未記載'}</span></li>)}</ul></SectionCard></>}
-
-      {/* パース結果 */}
-      <SectionCard title="パース結果">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <tbody className="divide-y divide-gray-100">
-              {parsedEntries.length === 0 && (
-                <tr>
-                  <td className="px-4 py-4 text-gray-500">パース済み項目はありません</td>
-                </tr>
-              )}
-              {parsedEntries.map(([label, value]) => {
-                // 電話番号ラベルは共通フォーマッタで整形表示(固定電話は対応住所で市外局番判定)
-                const phoneAddr: Record<string, string> = {
-                  [FMT_LABELS.deliveryContact]: parsed[FMT_LABELS.deliveryAddress] ?? "",
-                  [FMT_LABELS.pickupContact]: parsed[FMT_LABELS.pickupAddress] ?? "",
-                  [FMT_LABELS.emergencyPhone]: parsed[FMT_LABELS.deliveryAddress] ?? "",
-                };
-                // オールマイトは電話番号を自動整形せず入力値のまま表示する(てずくーるは従来どおり)。
-                const shown =
-                  !isAllmight && label in phoneAddr
-                    ? formatPhoneNumber(value, phoneAddr[label])
-                    : value;
-                return (
-                  <tr key={label}>
-                    <th className="w-36 bg-gray-50 px-4 py-2 text-left align-top font-medium text-gray-600 sm:w-48">
-                      {label}
-                    </th>
-                    <td className="whitespace-pre-wrap break-words px-4 py-2">{shown}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </SectionCard>
-
       {/* kintone登録予定データ */}
       {preview && (
         <details className="mt-5 rounded-xl border border-slate-200 bg-white p-4" open={!preview.ok}><summary className="cursor-pointer text-sm font-semibold text-slate-700">Kintoneへ転記される内容を確認する</summary><SectionCard
@@ -848,14 +855,17 @@ export default async function RequestDetailPage({
         />
       )}
 
-      {/* FMT原文 */}
+      <details className="mt-6 rounded-xl border border-slate-200 bg-white p-4">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-600">申請原文・システム項目を表示</summary>
+        {showGroup("システム項目")}
       <SectionCard title="FMT原文">
         <pre className="overflow-x-auto whitespace-pre-wrap break-words p-4 text-sm leading-relaxed">
           {request.raw_text}
         </pre>
       </SectionCard>
 
-      {/* 操作履歴(タイムライン) */}
+      </details>
+      <div id="case-history" />
       <SectionCard title="操作履歴">
         <ol className="p-4">
           {histories.length === 0 && (

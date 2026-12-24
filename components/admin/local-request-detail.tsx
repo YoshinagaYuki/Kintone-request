@@ -1,3 +1,4 @@
+import { RequestOverview, sectionTone } from "./request-overview";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentAdmin, isActiveAdmin } from "@/lib/admin-users";
@@ -18,7 +19,7 @@ import type { RequestStatus } from "@/types/request";
 
 function Section({ title, rows }: { title: string; rows: [string, string | null | undefined][] }) {
   return (
-    <section className="request-detail-section mt-6 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+    <section data-tone={sectionTone(title)} className="request-detail-section mt-6 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
       <h2 className="border-b bg-slate-50 px-4 py-3 text-sm font-semibold">{title}</h2>
       <dl className="divide-y divide-slate-100 text-sm">
         {rows.map(([label, value]) => (
@@ -125,12 +126,16 @@ export async function LocalRequestDetail({
   const d = b.details;
   const price = (v: number | null | undefined) => (v == null ? "未設定" : v.toLocaleString("ja-JP") + "円");
   return (
-    <main className="request-detail mx-auto w-full max-w-4xl px-4 py-8 sm:py-10">
+    <main id="case-top" className="request-detail mx-auto w-full max-w-5xl px-4 py-8 sm:py-10">
       <RequestHeading
         brand={row.form_type_name}
         status={status}
         editHref={canEdit ? detail + "/edit" : undefined}
       />
+      <RequestOverview store={b.store_name} staff={row.staff_name} number={row.management_no}
+        products={bookingLines(b).map(l=>(items.find(i=>i.id===l.item_id)?.name??"商品名を確認")+" × "+l.quantity)}
+        start={b.start_date} end={b.end_date} delivery={b.delivery_date||"手配なし"} pickup={b.pickup_date||"手配なし"}
+        month={b.billing_month} shipping action={canEdit&&status==="pending"?"本登録へ":undefined}/>
       {row.deleted_at ? (
         <div className="mt-4 flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           この申請はゴミ箱にあります。{canManage && <RestoreButton requestId={requestKey} />}
@@ -144,16 +149,8 @@ export async function LocalRequestDetail({
           {job?.data?.status === "failed" && canManage && <LocalShippingRetry id={b.id} />}
         </RegistrationCard>
       ) : null}
-      <Section
-        title="入力者情報"
-        rows={[
-          ["入力者", d?.applicant_name],
-          ["電話番号", d?.applicant_phone],
-          ["メールアドレス（To）", d?.applicant_email],
-          ["メールアドレス（CC）", d?.applicant_cc],
-          ["担当者", row.staff_name],
-        ]}
-      />
+      <div id="case-info" />
+      {!!b.note && <Section title="お客様からの要望" rows={[["内容", b.note]]} />}
       <Section
         title="申請内容"
         rows={[
@@ -173,6 +170,7 @@ export async function LocalRequestDetail({
           ["配送費（税抜）", price(b.delivery_fee)],
         ]}
       />
+      <div id="case-shipping" className="case-pair">
       {(["delivery", "pickup"] as const).map((kind) => {
         const date = b[`${kind}_date`],
           ship = kind === "delivery";
@@ -198,6 +196,18 @@ export async function LocalRequestDetail({
           />
         );
       })}
+      </div>
+      <div id="case-person" />
+      <Section
+        title="入力者情報"
+        rows={[
+          ["入力者", d?.applicant_name],
+          ["電話番号", d?.applicant_phone],
+          ["メールアドレス（To）", d?.applicant_email],
+          ["メールアドレス（CC）", d?.applicant_cc],
+          ["担当者", row.staff_name],
+        ]}
+      />
       <Section
         title="連絡先"
         rows={[
@@ -206,7 +216,6 @@ export async function LocalRequestDetail({
           ["緊急連絡先", [d?.emergency_name, d?.emergency_phone].filter(Boolean).join(" ")],
         ]}
       />
-      {!!b.note && <Section title="お客様からの要望" rows={[["内容", b.note]]} />}
       {!row.deleted_at && status === "registered" && (
         <div className="mt-5 space-y-4">
           {canManage && <LocalDspHandover id={b.id} />}
@@ -214,7 +223,7 @@ export async function LocalRequestDetail({
         </div>
       )}
       {canEdit && status === "pending" && (
-        <div className="mt-6 flex flex-wrap items-center gap-4">
+        <div id="request-approval" className="mt-6 flex flex-wrap items-center gap-4">
           <Link
             href={detail + "/edit?approve=1"}
             className="rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white"

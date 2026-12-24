@@ -238,7 +238,7 @@ export function ApproveActions({
 
   if(done)return <InventoryRegistrationComplete monthlyBilling={monthlyBilling} requestId={requestId} inventoryHref={requireBillingType?'/admin/inventory/tezukuru':'/admin/inventory/allmight'}/>;
   return (
-    <div id="request-approval" className="mt-8 scroll-mt-24">
+    <div className="mt-8 scroll-mt-24">
       {optionalShippingAddress&&status==='pending'&&<p className="text-sm text-slate-600">延長コピーの住所・連絡先は任意です。空欄でも本登録できます。住所がない区間は輸送日数を自動計算せず、入力済みの確保期間で登録します。</p>}
       {status==='pending'&&defaultCompanyName!==undefined&&<section className="mb-4 rounded-xl border border-teal-100 bg-teal-50/50 p-4"><label className="text-sm font-semibold text-slate-800">企業名<input aria-label="承認する企業名" maxLength={200} value={company} onChange={e=>setCompany(e.target.value)} className="mt-2 block min-h-11 w-full rounded-lg border bg-white px-3 text-base font-normal"/></label><p className="mt-2 text-xs leading-6 text-slate-500">ここで修正した企業名で承認し、企業別のご利用一覧へ紐付けます。未入力の案件は企業ページに表示されません。</p></section>}
       {status==='pending'&&<><ApprovalCorrectionPicker rows={correctionRows} excluded={excludedCorrections} onExclude={setExcludedCorrections}/><ApprovalFeeFields material={!!usesRentalPlan} delivery={deliveryFee} rental={rentalFee} onDelivery={setDeliveryFee} onRental={setRentalFee}/></>}

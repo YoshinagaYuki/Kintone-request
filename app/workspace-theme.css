@@ -159,3 +159,62 @@
  .admin-shell .inventory-editor :is(input[type=text],input[type=tel],input[type=date],input[type=time],select,textarea){font-size:16px;min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){.admin-shell *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Shared rental request review */
+.request-detail [data-tone="delivery"] { --ink:#075b99; --tint:#edf7ff; --bar:#3187c8 }
+.request-detail [data-tone="pickup"] { --ink:#6640a6; --tint:#f5f1ff; --bar:#9160d3 }
+.request-detail [data-tone="rental"] { --ink:#07695f; --tint:#eaf9f5; --bar:#11a38d }
+.request-detail [data-tone="billing"] { --ink:#8a4c0a; --tint:#fff7e6; --bar:#e09a30 }
+.request-detail [data-tone="attention"] { --ink:#983647; --tint:#fff1f3; --bar:#de687d }
+.request-detail [data-tone="person"] { --ink:#334e79; --tint:#eef3fc; --bar:#6582b2 }
+.case-summary { margin-top:18px; border-radius:17px; overflow:hidden; box-shadow:var(--ui-card-shadow); border:1px solid #d8e2ee; overflow-wrap:anywhere }
+.case-lead { background:linear-gradient(110deg,#193456,#295387); padding:20px 22px; color:#fff }
+.case-lead h2 { color:white; line-height:1.4 }
+.case-no { color:#eff6ff; border:1px solid #ffffff50; padding:5px 10px; border-radius:8px; font-size:13px; font-weight:700 }
+.case-lead li { background:#ffffff1c; border-radius:6px; padding:4px 10px; font-weight:500; font-size:14px }
+.case-dates { display:grid; grid-template-columns:1fr 1.7fr 1fr 1fr; background:white; gap:2px }
+.case-dates>div { padding:15px 16px; background:var(--tint); min-width:0 }
+.case-dates dt { display:flex; align-items:center; gap:6px; color:var(--ink); font-size:13px; font-weight:700 }
+.case-dates dd { margin-top:6px; font-size:15px; color:#182d49; font-weight:700; font-variant-numeric:tabular-nums; word-break:keep-all }
+.case-jumps { display:flex; align-items:center; gap:4px; position:sticky; top:62px; z-index:20; overflow-x:auto; padding:6px; margin:14px 0; background:white; border:1px solid #dce4f0; border-radius:13px; box-shadow:0 4px 15px #1837550a }
+.case-jumps a { flex:none; padding:10px 16px; border-radius:8px; color:#354c69; font-size:14px; font-weight:600 }
+.case-jumps a:hover,.case-jumps a:focus-visible { background:#edf2ff; color:#3442b1 }
+.case-jumps .case-next { margin-left:auto; background:#4854c8; color:white }
+.request-detail :is([id^="case-"],#request-approval),#case-top { scroll-margin-top:142px }
+.request-detail .request-detail-section[data-tone]>h2 { display:flex; align-items:center; gap:10px; background:var(--tint); color:var(--ink); font-size:16px; font-weight:700 }
+.request-detail-section[data-tone]>h2::before { content:""; background:var(--bar); width:4px; height:17px; border-radius:3px }
+.case-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px }
+.case-pair>:only-child { grid-column:1/-1 }
+.case-fields>div { display:grid; grid-template-columns:minmax(7rem,22%) minmax(0,1fr); border-bottom:1px solid #edf0f6 }
+.case-fields>div:last-child { border-bottom:none }
+.case-fields :is(dt,dd) { padding:11px 16px; overflow-wrap:anywhere; line-height:1.65 }
+.case-fields dt { background:#f8fafd; font-size:13px; color:#506480; font-weight:600 }
+.case-fields dd { white-space:pre-wrap; font-size:14px; font-weight:500; color:#172d49 }
+.case-fields>div:hover dd,.request-detail-section tbody tr:hover td { background:#f6f9ff }
+.case-pair .case-fields>div { grid-template-columns:8rem minmax(0,1fr) }
+.case-pair .request-detail-section dl:not(.case-fields)>div { grid-template-columns:6rem minmax(0,1fr); overflow-wrap:anywhere }
+@media(max-width:900px) {
+ .case-dates { grid-template-columns:1fr 1fr }
+ .case-dates [data-tone="rental"] { grid-area:1/1/2/3 }
+ .case-dates [data-tone="billing"] { grid-column:1/-1 }
+}
+@media(max-width:720px) {
+ .case-pair { grid-template-columns:minmax(0,1fr) }
+ .case-lead { padding:16px }
+ .case-lead h2 { order:1; width:100%; font-size:18px }
+ .case-dates>div { padding:10px 12px }
+ .case-dates dd { font-size:13px }
+ .case-jumps a { padding:10px 9px; font-size:13px }
+ .case-fields :is(dt,dd) { padding:10px 12px }
+ .case-pair .case-fields>div,.case-fields>div { grid-template-columns:7rem minmax(0,1fr) }
+}
+@media(max-width:520px) {
+ .case-jumps { flex-wrap:wrap; justify-content:space-between; gap:2px }
+ .case-jumps a { padding:9px 5px; font-size:12px }
+ .case-jumps .case-next { margin-left:0; flex-grow:1; text-align:center }
+ .request-detail :is([id^="case-"],#request-approval),#case-top { scroll-margin-top:164px }
+}
+@media print {
+ .case-jumps { display:none }
+ .case-summary,.case-fields>div { break-inside:avoid }
+}
