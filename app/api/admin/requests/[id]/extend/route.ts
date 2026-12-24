@@ -18,7 +18,7 @@ async function POSTHandler(req:Request,{params}:{params:Promise<{id:string}>}) {
   let input;try{input=extensionInput(await req.json());}catch(e){return NextResponse.json({error:e instanceof Error?e.message:"入力が不正です"},{status:400});}
   const db=createAdminClient();
   if(!await canManageInventoryRequest(db,id,access.admin.auth_user_id))return NextResponse.json({error:"この事業の担当権限が必要です"},{status:403});
-  const {data:childId,error}=await db.rpc("create_inventory_extension",{p_id:input.id,p_parent_id:id,p_usage_end:input.usage_end,p_pickup_date:input.pickup_date,p_billing_month:input.billing_month,p_actor:access.admin.auth_user_id});
+  const {data:childId,error}=await db.rpc(input.billing_year?"create_inventory_extension_ym":"create_inventory_extension",{...(input.billing_year?{p_billing_year:input.billing_year}:{}),p_id:input.id,p_parent_id:id,p_usage_end:input.usage_end,p_pickup_date:input.pickup_date,p_billing_month:input.billing_month,p_actor:access.admin.auth_user_id});
   if(error||!childId)return NextResponse.json({error:"延長を作成できませんでした。登録済みか、利用日・集荷日・既存の延長を確認してください"},{status:409});
   after(()=>notifyStoredRequest(childId,'extension'));
   if(await ensureStaffReview(childId,false))return NextResponse.json({ok:true,childId,staffReviewPending:true},{status:202});

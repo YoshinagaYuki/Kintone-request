@@ -1,3 +1,4 @@
+import {salesLabel} from "../../sales-month";
 import {applyApprovalFees} from '../../approval-fees';
 import { ALLMIGHT_FMT_LABELS as L } from "@/lib/allmight-fmt";
 import { addDays, validDate } from "../gantt";
@@ -7,14 +8,15 @@ import { SHIPPING_FIELD_MAPPING, EQUIPMENT_CODE_FIELDS, resolveEquipmentCode } f
 
 export const SHIPPING_LABELS = [L.deliveryDate, L.deliveryAddress, L.deliveryPostal, L.deliveryReceiver, L.deliveryContact, L.pickupAddress, L.pickupPostal, L.pickupHandover, L.pickupContact, L.shippingFee];
 export const BLANK_SHIPPING_CODES = ["納品_日付", "納品_住所", "納品_担当者", "納品_電話番号", "郵便番号", "納品_時間", "集荷_住所", "集荷_担当者", "集荷_電話番号", "郵便番号_0", "集荷_時刻"];
-export type ExtensionInput = { id: string; usage_end: string; pickup_date: string; billing_month: number };
+export type ExtensionInput = { id: string; usage_end: string; pickup_date: string; billing_month: number; billing_year?:number };
 export function extensionInput(body: unknown): ExtensionInput {
   if (!body || typeof body !== "object") throw new Error("入力内容が不正です");
   const b = body as Record<string, unknown>;
   if (typeof b.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.id)) throw new Error("登録番号が不正です");
   if (!validDate(b.usage_end) || !validDate(b.pickup_date) || b.pickup_date < b.usage_end || b.usage_end < "2000-01-01" || b.pickup_date > "2100-12-31") throw new Error("利用終了日と集荷日を正しく指定してください");
   if (!Number.isInteger(b.billing_month) || (b.billing_month as number) < 1 || (b.billing_month as number) > 12) throw new Error("請求対象月を選択してください");
-  return { id: b.id, usage_end: b.usage_end, pickup_date: b.pickup_date, billing_month: b.billing_month as number };
+  if(b.billing_year!==undefined&&(!Number.isInteger(b.billing_year)||Number(b.billing_year)<2000||Number(b.billing_year)>2099))throw Error("請求年を確認してください");
+  return { billing_year:b.billing_year as number|undefined,id: b.id, usage_end: b.usage_end, pickup_date: b.pickup_date, billing_month: b.billing_month as number };
 }
 export function extensionParsed(parent: Record<string, string>, input: ExtensionInput) {
   if (!validDate(parent[L.usageEnd]) || input.usage_end <= parent[L.usageEnd]) throw new Error("延長後の利用終了日は現在の終了日より後にしてください");
@@ -23,7 +25,7 @@ export function extensionParsed(parent: Record<string, string>, input: Extension
   result[L.usageStart] = addDays(parent[L.usageEnd], 1);
   result[L.usageEnd] = input.usage_end;
   result[L.pickupDate] = input.pickup_date;
-  result[L.billingMonth] = `${input.billing_month}月分`;
+  result[L.billingMonth] = salesLabel(input.billing_year ? input.billing_year+"年"+input.billing_month+"月分" : String(input.billing_month),result[L.usageStart]);
   return result;
 }
 export function extensionDraft(parsed: Record<string, string>, mapping: FieldMapping, childId: string, parentNumber: string,catalog?:Record<string,import("../../allmight/pricing").PricingRow>): KintoneRecord {

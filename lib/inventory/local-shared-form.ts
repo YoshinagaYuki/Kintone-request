@@ -1,3 +1,4 @@
+import { salesLabel, salesMonth } from "../sales-month";
 import { parseTransport } from "./shipping-policy";
 import { parseFmt } from "../parser/fmt-parser";
 import { ALLMIGHT_FMT_LABELS as L, equipmentLabel } from "../allmight-fmt";
@@ -21,7 +22,7 @@ export function localSharedInitial(
     skipApplicantContact: !d.applicant_email && !d.applicant_phone,
     agencyName: d.company,
     eventBooth: b.store_name,
-    billingMonth: b.billing_month ? `${Number(b.billing_month.slice(5))}月分` : "",
+    billingMonth: b.billing_month ? salesLabel(b.billing_month) : "",
     billingParts: b.billing_parts,
     equipments: bookingLines(b).flatMap((l) =>
       Array.from({ length: l.quantity }, () => items.find((i) => i.id === l.item_id)?.name ?? ""),
@@ -88,12 +89,10 @@ export function adaptLocalSharedForm(
     );
   if (!staffName || (!external && matches.length !== 1))
     throw Error("弊社担当者氏名を担当者マスタから1名に特定できません");
-  const month = Number((p[L.billingMonth] ?? "").match(/\d+/)?.[0]);
-  if (!Number.isInteger(month) || month < 1 || month > 12) throw Error("請求月を選択してください");
   const start = p[L.usageStart],
     end = p[L.usageEnd];
-  let year = Number(start?.slice(0, 4));
-  if (month < Number(start?.slice(5, 7)) - 6) year++;
+  const ym = salesMonth(p[L.billingMonth],start);
+  if (!ym) throw Error("請求対象年月を選択してください");
   const transport = {
     address: "",
     ...existing?.transport,
@@ -157,7 +156,7 @@ export function adaptLocalSharedForm(
     occupied_to: existing?.occupied_to
       ? [existing.occupied_to, end, p[L.pickupDate]].filter(Boolean).sort().at(-1)
       : null,
-    billing_month: `${year}-${String(month).padStart(2, "0")}`,
+    billing_month: ym,
     billing_parts:
       existing?.billing_parts?.length && Array.isArray(payload.billing_parts) && !payload.billing_parts.length
         ? existing.billing_parts

@@ -18,3 +18,8 @@ test('external staff and omitted logistics are supported for admin registration'
 test('allocation respects reserve devices, manual starts, other bookings and unassigned capacity',()=>{const lines=[{item_id:itemId,quantity:2,numbers:[]}],b=booking();assert.deepEqual(allocateLocalLines(lines,[{numbers:['auto','auto']}],items,[b],'2026-12-15','2026-12-16')[0].numbers,[3,4]);assert.throws(()=>allocateLocalLines([{...lines[0],quantity:3}],[{numbers:[null,null,null]}],items,[b],'2026-12-15','2026-12-16'));assert.deepEqual(allocateLocalLines([{...lines[0],quantity:1}],[{numbers:[null]}],items,[],'2026-12-15','2026-12-16')[0].numbers,[null]);});
 test('reserve is a locked cell on its effective dates, never a fake booking',()=>{const product={...items[0],schedule:[{item_id:itemId,effective_date:'2026-12-23',total_count:5,reserve_count:0}]},dates=['2026-12-22','2026-12-23'],lanes=localBoardLanes(product,dates,[]);assert.equal(lanes.length,5);assert.equal(lanes[4].bookings.length,0);assert.equal(laneLocked(product,lanes[4],4,5,dates[0]),true);assert.equal(laneLocked(product,lanes[4],4,5,dates[1]),false);});
 test('occupied range must include all actual delivery and usage dates',()=>{assert.throws(()=>localBookingInput({...booking(),occupied_from:'2026-12-16'}));assert.throws(()=>localBookingInput({...booking(),occupied_to:'2026-12-16'}));});
+test('explicit sales year survives shared form edit independently of rental dates',()=>{
+ const b=adaptLocalSharedForm({...payload,raw_text:buildAllmightFmt({...input,billingMonth:"2027年12月分"})},items,staff);
+ assert.equal(b.billing_month,"2027-12");
+ assert.equal(localSharedInitial({...booking(),billing_month:b.billing_month},items,staff).billingMonth,"2027年12月分");
+});

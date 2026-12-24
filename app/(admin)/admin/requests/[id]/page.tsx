@@ -1,3 +1,4 @@
+import {salesLabel} from "@/lib/sales-month";
 import {LocalRequestDetail} from "@/components/admin/local-request-detail";
 import {localRequestKey} from "@/lib/rental-requests";
 import {MonthlyBillingManager} from "@/components/admin/monthly-billing-manager";
@@ -53,6 +54,7 @@ type Detail = {
   inventory_parent_request_id: string | null;
   id: string;
   raw_text: string;
+  sales_month: string|null;
   parsed_data: Record<string, string>;
   status: RequestStatus;
   reject_reason: string | null;
@@ -157,7 +159,7 @@ export default async function RequestDetailPage({
   const [{data},me] = await Promise.all([supabase
     .from("requests")
     .select(
-      "id, staff_review_state, staff_review_revision, inventory_parent_request_id, raw_text, parsed_data, status, reject_reason, kintone_record_id, management_no, form_type_id, form_type_version, created_at, applicant_name, applicant_phone, applicant_email, rental_status, requested_rental_plan_id, approved_rental_plan_id, customer_requests, approved_contents, is_structured, sns_promotion_requested, billing_type, allmight_delivery_arrangement, allmight_pickup_arrangement, allmight_delivery_time, allmight_pickup_time, allmight_arrangement_updated_at, allmight_arrangement_sync_failed, deleted_at, deleted_by, processing_at, company_staff_name_input, approved_staff_name, application_email_sent_at, approval_email_sent_at, application_email_error, approval_email_error, form_types(name, kintone_app_id, field_mapping, parser_config)"
+      "id, sales_month, staff_review_state, staff_review_revision, inventory_parent_request_id, raw_text, parsed_data, status, reject_reason, kintone_record_id, management_no, form_type_id, form_type_version, created_at, applicant_name, applicant_phone, applicant_email, rental_status, requested_rental_plan_id, approved_rental_plan_id, customer_requests, approved_contents, is_structured, sns_promotion_requested, billing_type, allmight_delivery_arrangement, allmight_pickup_arrangement, allmight_delivery_time, allmight_pickup_time, allmight_arrangement_updated_at, allmight_arrangement_sync_failed, deleted_at, deleted_by, processing_at, company_staff_name_input, approved_staff_name, application_email_sent_at, approval_email_sent_at, application_email_error, approval_email_error, form_types(name, kintone_app_id, field_mapping, parser_config)"
     )
     .eq("id", id)
     .maybeSingle(),getCurrentAdmin(supabase)]);
@@ -227,7 +229,7 @@ export default async function RequestDetailPage({
   const histories = (historiesData ?? []) as History[];
   const rentalRows=kits??[];
   const rentalReadError=kits===null;
-  const parsedEntries = Object.entries(request.parsed_data ?? {}).filter(([key])=>!key.startsWith('_inventory_')&&key!=='_billing_request');
+  const parsedEntries = Object.entries({...request.parsed_data,...(request.sales_month?{"◯月分として請求":salesLabel(request.sales_month)}:{})}).filter(([key])=>!key.startsWith('_inventory_')&&key!=='_billing_request');
   const shippingSynced = histories.some((h) => h.action === "shipping_synced");
 
   // 通知結果(共通通知サービスの結果。最新の notified/notify_failed 履歴から取得)

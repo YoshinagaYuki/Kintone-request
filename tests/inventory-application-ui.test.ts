@@ -48,6 +48,9 @@ test('public Allmight places billing after usage, and exposes requested installm
  assert.ok(html.indexOf('基本情報')<html.indexOf('利用期間'));assert.ok(html.indexOf('利用期間')<html.indexOf('請求・配送について'));
  assert.match(html,/請求行を追加/);assert.match(html,/請求2 開始日/);assert.doesNotMatch(html,/売上/);assert.match(html,/翌月末にお支払い/);
  const single=render(React.createElement(AllmightApplyForm,{formTypeId:'a',productOptions:[],initialValues:{usageStart:'2027-01-01',usageEnd:'2027-01-31'}}));assert.doesNotMatch(single,/請求を分割しますか/);
+ assert.match(single,/請求対象年/);assert.match(single,/請求対象月/);assert.doesNotMatch(single,/売上/);
+ const dec=render(React.createElement(AllmightApplyForm,{formTypeId:'a',productOptions:[],initialValues:{usageStart:'2027-01-01',usageEnd:'2027-01-31',billingMonth:'2026年12月分'}}));
+ assert.match(dec,/2026年12月分 → 2027年1月末お支払い予定/);
 });
 test('matching provides a direct request edit link and clearly identifies the requested product',()=>{
  const html=render(React.createElement(InventoryMatchPicker,{requestId:'r',candidates:[],selected:[],items:[],masterLabel:'商品マスタ',requestedItems:['あひるサンダー','あひるサンダー'],editHref:'/admin/requests/r/edit'}));

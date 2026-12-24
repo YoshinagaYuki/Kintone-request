@@ -20,7 +20,7 @@ test('entered monthly revenue is integer yen, including zero',()=>{
 });
 test('monthly metadata keeps original input intact and suppresses unnecessary shipping in normal registration',()=>{
  const base={企業名:'会社',_approved_delivery_fee:'5000'},row=filled(monthlyBills('2027-01-03','2027-03-04'))[1];const parsed=monthlyParsed(base,row,'root',1);
- assert.equal(parsed['◯月分として請求'],'2月分');assert.equal(parsed._approved_delivery_fee,'0');assert.equal(base._approved_delivery_fee,'5000');
+ assert.equal(parsed['◯月分として請求'],'2027年2月分');assert.equal(parsed._approved_delivery_fee,'0');assert.equal(base._approved_delivery_fee,'5000');
  assert.deepEqual(requestDateSnapshot(parsed,10),{'日付_0':'2027-02-01','日付_1':'2027-02-28','納品_日付':'','集荷_日付':''});
  const mapping={mappings:[{fmt_label:'配送日付',kintone_code:'納品_日付',required:true},{fmt_label:'集荷日付',kintone_code:'集荷_日付',required:true}]};
  assert.equal(confirmationMapping(mapping as any,parsed).mappings.every(m=>!m.required),true);const record:any={};applyConfirmationShipping(record,parsed,mapping as any);assert.equal(record['手配種別'].value,'手配不要');assert.equal(record['集荷_手配種別'].value,'手配不要');

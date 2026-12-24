@@ -1,4 +1,5 @@
 "use client";
+import {salesLabel,salesMonth} from "@/lib/sales-month";
 import { phoneInputValue } from "@/components/apply/phone-input";
 import { applicantMode } from "@/lib/inventory/applicant-mode";
 import {RegisteredEditRetry} from "./registered-edit-retry";
@@ -73,7 +74,7 @@ export type StaffOption = {
   company: string;
 };
 
-const BILLING_MONTHS = Array.from({ length: 12 }, (_, i) => `${i + 1}月分`);
+
 
 const emptyProduct = (): ProductRow => ({ name: "", quantity: "" });
 
@@ -307,7 +308,7 @@ export function ApplyForm({
         if(pickupDate&&pickupDate<eventEnd)throw Error("集荷日は利用最終日以降にしてください。");}catch(e){errs.push(e instanceof Error?e.message:'イベント実施日を確認してください');}}
     if (!agencyName.trim()) errs.push("企業名を入力してください。");
     if (!boothName.trim()) errs.push("送付先名を入力してください。");
-    if (!(!inventory&&billingSplit&&crossesMonth((isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))))&&!billingMonth.trim()) errs.push("「◯月分として請求」を選択してください。");
+    if (!(!inventory&&billingSplit&&crossesMonth((isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))))&&!salesMonth(billingMonth,(isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')))) errs.push("「請求対象年月」を選択してください。");
 
     // 商品・数量(セット必須・整数・最小数量)
     let hasProduct = false;
@@ -380,7 +381,7 @@ export function ApplyForm({
     const rawText = buildTezukuruFmt({
       agencyName,
       boothName,
-      billingMonth:!inventory&&billingSplit&&crossesMonth((isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):'')))? `${Number(billingParts[0]?.month.slice(5)||1)}月分`:billingMonth,
+      billingMonth:!inventory&&billingSplit&&crossesMonth((isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):'')),(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):'')))? salesLabel(billingParts[0]?.month??""):salesLabel(billingMonth,(isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):''))),
       shippingFee:mode==='edit'?shippingFee:'',
       products,
       deliveryDate,
@@ -523,7 +524,7 @@ export function ApplyForm({
         "メールアドレス": fieldId("applicantEmail"),
         "弊社担当者氏名": fieldId("companyStaffName"),
         "取次店名": fieldId("agencyName"),
-        "「◯月分": fieldId("billingMonth"),
+        "「請求対象年月": fieldId("billingMonth"),
         "配送料": fieldId("shippingFee"),
         "イベント実施日": fieldId("usageStart"),
         "利用開始日":fieldId("usageStart"),"利用最終日":fieldId("usageEnd"),

@@ -1,3 +1,4 @@
+import {salesMonth} from "../sales-month";
 import { copyDates } from "./copy-model";
 import { copyDeliveryChoices } from "./copy-delivery";
 import { localBookingInput, type LocalBooking } from "./custom-category";
@@ -81,10 +82,8 @@ export function localCopyInput(
     !!dates.pickup !== body.pickupRequired
   )
     throw Error("配送・集荷が必要な場合は日付を指定してください。");
-  const month = Number(body.billing_month);
-  if (!validDate(dates.start) || !Number.isInteger(month) || month < 1 || month > 12)
-    throw Error("請求対象月を選択してください。");
-  const year = Number(dates.start.slice(0, 4)) + (month < Number(dates.start.slice(5, 7)) - 6 ? 1 : 0);
+  const ym = salesMonth(body.billing_month,dates.start);
+  if (!validDate(dates.start) || !ym) throw Error("請求対象年月を選択してください。");
   const slots = source.map((s, i) => ({
     item: s.item,
     source: s.slot as number | null,
@@ -141,7 +140,7 @@ export function localCopyInput(
     details,
     note: "",
     revision: 0,
-    billing_month: String(year) + "-" + String(month).padStart(2, "0"),
+    billing_month: ym,
     delivery_fee: hold ? 0 : Number(body.delivery_fee || 0),
     rental_amount: hold ? null : Number(body.rental_fee),
     transport: { ...t, _copy: { parent: parent.id, fingerprint, slots } },

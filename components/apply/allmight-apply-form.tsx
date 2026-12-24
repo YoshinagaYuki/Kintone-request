@@ -1,4 +1,5 @@
 "use client";
+import {salesLabel,salesMonth} from "@/lib/sales-month";
 import { phoneInputValue } from "@/components/apply/phone-input";
 import { applicantMode } from "@/lib/inventory/applicant-mode";
 import {MonthlyBillingManager} from "../admin/monthly-billing-manager";
@@ -36,7 +37,7 @@ import {
  * ・送信時に buildAllmightFmt で FMT を組み立て /api/requests へ(既存の解析・承認・App10連携を利用)。
  * ・てずくーるのフォーム・処理には影響しない(別コンポーネント・別ルート)。
  */
-const BILLING_MONTHS = Array.from({ length: 12 }, (_, i) => `${i + 1}月分`);
+
 
 /** 編集モードの初期値(申請詳細から parsed_data + 申請者情報を詰めて渡す) */
 export type AllmightInitialValues = {
@@ -228,7 +229,7 @@ export function AllmightApplyForm({
 
     if (!agencyName.trim()) errs.push("企業名を入力してください。");
     if (!eventBooth.trim()) errs.push("イベントブースを入力してください。");
-    if (!(!lockedEquipment&&billingSplit&&crossesMonth(usageStart,usageEnd))&&!billingMonth.trim()) errs.push("「◯月分として請求」を選択してください。");
+    if (!(!lockedEquipment&&billingSplit&&crossesMonth(usageStart,usageEnd))&&!salesMonth(billingMonth,usageStart)) errs.push("「請求対象年月」を選択してください。");
 
     // 配送料(任意)。入力時のみ 0以上の数値を要求(全角/カンマ/円は許容し正規化して判定)。
     const feeRaw = shippingFee.trim();
@@ -291,7 +292,7 @@ export function AllmightApplyForm({
       equipments:effectiveEquipments,
       eventBooth,
       agencyName,
-      billingMonth:!lockedEquipment&&billingSplit&&crossesMonth(usageStart,usageEnd)? `${Number(billingParts[0]?.month.slice(5)||1)}月分`:billingMonth,
+      billingMonth:!lockedEquipment&&billingSplit&&crossesMonth(usageStart,usageEnd)? salesLabel(billingParts[0]?.month??""):salesLabel(billingMonth,usageStart),
       shippingFee:mode==='edit'?shippingFee:'',
       usageStart,
       usageEnd,
@@ -393,7 +394,7 @@ export function AllmightApplyForm({
         "メールアドレス": fieldId("applicantEmail"),
         "弊社担当者氏名": fieldId("companyStaffName"),
         "取次店名": fieldId("agencyName"),
-        "「◯月分": fieldId("billingMonth"),
+        "「請求対象年月": fieldId("billingMonth"),
         "配送料": fieldId("shippingFee"),
         "配送日付": fieldId("deliveryDate"),
         "配送の郵便番号": fieldId("deliveryPostal"),

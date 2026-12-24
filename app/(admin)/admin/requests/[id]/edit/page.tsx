@@ -1,3 +1,4 @@
+import {salesLabel} from "@/lib/sales-month";
 import {LocalRequestDetail} from "@/components/admin/local-request-detail";
 import {localRequestKey} from "@/lib/rental-requests";
 import {readBillingPreference} from '@/lib/billing-preference';
@@ -55,7 +56,7 @@ export default async function RequestEditPage({
   const { data } = await admin
     .from("requests")
     .select(
-      "id, status, kintone_record_id, approved_contents,approved_staff_name,approved_staff_external,approved_rental_plan_id, updated_at, form_type_id, parsed_data, applicant_name, applicant_phone, applicant_email, company_staff_name_input, customer_requests, sns_promotion_requested, rental_status, requested_rental_plan_id, form_types(id, name, kintone_app_id, fmt_template, input_guide, notes, parser_config)"
+      "id, sales_month, status, kintone_record_id, approved_contents,approved_staff_name,approved_staff_external,approved_rental_plan_id, updated_at, form_type_id, parsed_data, applicant_name, applicant_phone, applicant_email, company_staff_name_input, customer_requests, sns_promotion_requested, rental_status, requested_rental_plan_id, form_types(id, name, kintone_app_id, fmt_template, input_guide, notes, parser_config)"
     )
     .eq("id", id)
     .maybeSingle();
@@ -138,7 +139,7 @@ export default async function RequestEditPage({
       agencyName: pd[L.agencyName] ?? "",
       eventBooth: pd[L.eventBooth] ?? pd[L.eventBoothName] ?? "",
       billingParts: readBillingPreference(pd._billing_request),
-      billingMonth: pd[L.billingMonth] ?? "",
+      billingMonth: data.sales_month ? salesLabel(data.sales_month) : pd[L.billingMonth] ?? "",
       shippingFee: pd[L.shippingFee] ?? "",
       usageStart: pd[L.usageStart] ?? "",
       usageEnd: pd[L.usageEnd] ?? "",
@@ -246,7 +247,7 @@ export default async function RequestEditPage({
     agencyName: pd[FMT_LABELS.agencyName] ?? "",
     boothName: pd[FMT_LABELS.boothName] ?? "",
     billingParts: readBillingPreference(pd._billing_request),
-      billingMonth: pd[FMT_LABELS.billingMonth] ?? "",
+      billingMonth: data.sales_month ? salesLabel(data.sales_month) : pd[FMT_LABELS.billingMonth] ?? "",
     shippingFee: pd[FMT_LABELS.shippingFee] ?? "",
     products: trimmedProducts,
     deliveryDate: pd[FMT_LABELS.deliveryDate] ?? "",
