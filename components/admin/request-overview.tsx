@@ -54,6 +54,7 @@ export function RequestOverview({
         : day(start) + " 〜 " + day(end, !!start && start.slice(0, 4) === end?.slice(0, 4));
   const totals = new Map<string, number>();
   products.filter(Boolean).forEach((name) => totals.set(name, (totals.get(name) ?? 0) + 1));
+  const days = start && end ? (Date.parse(end) - Date.parse(start)) / 86400000 + 1 : 0;
   const fields = [
     ["delivery", "納品日", day(delivery)],
     ["rental", "利用期間", period],
@@ -64,17 +65,30 @@ export function RequestOverview({
     <>
       <section className="case-summary" aria-label="案件の概要">
         <div className="case-lead">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="case-no">管理番号　{number || "未採番"}</span>
-            <h2 className="min-w-0 text-xl font-bold">{store || "店舗・会場未入力"}</h2>
-            <span className="text-sm sm:ml-auto">
+          <div className="case-meta">
+            <span className="case-no">
+              管理番号 <strong>{number || "未採番"}</strong>
+            </span>
+            <span>
               担当者　<strong>{staff || "未設定"}</strong>
             </span>
           </div>
+          <h2>{store || "店舗・会場未入力"}</h2>
           {!!totals.size && (
             <ul aria-label="商品" className="mt-3 flex flex-wrap gap-2">
               {Array.from(totals, ([name, n]) => (
                 <li key={name}>
+                  <svg
+                    aria-hidden="true"
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    fill="none"
+                    strokeWidth="1.7"
+                  >
+                    <path d={paths.pickup} />
+                  </svg>
                   {name}
                   {n > 1 && " × " + n}
                 </li>
@@ -100,8 +114,13 @@ export function RequestOverview({
                   <path d={paths[key]} />
                 </svg>
                 {label}
+                {key === "rental" && Number.isInteger(days) && days > 0 && (
+                  <span className="case-days">{days}日間</span>
+                )}
               </dt>
-              <dd>{value}</dd>
+              <dd className={value === "手配なし" || value === "未入力" ? "case-empty" : undefined}>
+                {value}
+              </dd>
             </div>
           ))}
         </dl>

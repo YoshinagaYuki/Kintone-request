@@ -24,6 +24,7 @@ test("overview distinguishes service, shipping and sales dates and preserves rep
   );
   for (const text of [
     "0001",
+    "3日間",
     "商品A × 2",
     "商品B",
     "2026/12/31（木）",

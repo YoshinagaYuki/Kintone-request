@@ -13,26 +13,30 @@ export function RequestHeading({
   editHref?: string;
 }) {
   return (
-    <>
-      <Link
-        href="/admin/requests"
-        className="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline"
-      >
-        ← 申請一覧へ戻る
-      </Link>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold sm:text-2xl">申請詳細({brand})</h1>
-        <StatusBadge status={status} />
+    <div className="case-heading">
+      <div className="case-tools">
+        <Link href="/admin/requests">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 12H4m7-7-7 7 7 7" />
+          </svg>
+          申請一覧へ戻る
+        </Link>
         {editHref && (
-          <Link
-            href={editHref}
-            className="ml-auto rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
-          >
+          <Link href={editHref} className="case-edit">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14 6l4 4m-14 6 12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1z" />
+            </svg>
             申請内容を編集
           </Link>
         )}
       </div>
-    </>
+      <div className="case-title">
+        <h1>
+          申請詳細 <span>{brand}</span>
+        </h1>
+        <StatusBadge status={status} />
+      </div>
+    </div>
   );
 }
 

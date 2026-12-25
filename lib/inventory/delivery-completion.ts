@@ -26,3 +26,10 @@ export function completionDelivery(rows: DeliveryRow[], key: string) {
   if (!row) throw Error('納品予定が変更されています。ページを再読み込みして確認してください。');
   return row;
 }
+
+/** Unmarked and manually reopened deliveries stay visible until completion is confirmed. */
+export function incompleteDeliveries<T extends Pick<DeliveryRow, "key">>(
+  rows: T[], completions: Record<string, DeliveryCompletion>
+) {
+  return rows.filter(row => completions[row.key]?.completed !== true);
+}

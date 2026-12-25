@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completionDelivery, completionInput, completionRange } from '../lib/inventory/delivery-completion';
+import { incompleteDeliveries, completionDelivery, completionInput, completionRange } from '../lib/inventory/delivery-completion';
 import { deliveryRows } from '../lib/inventory/deliveries';
 import type { InventoryRecord } from '../lib/inventory/model';
 const record=(key:string,date='2026-11-05',number='1044'):InventoryRecord=>({itemId:'a',booking:{key,id:'case',group:key,kind:'request',staff:'担当者',store:'店舗',managementNo:number,status:'registered',start:date,end:date,delivery:date,pickup:'',from:date,to:date,href:''}});
@@ -24,4 +24,15 @@ test('different unnumbered requests and different delivery days keep independent
  const a=record('a','2026-11-05',''),b=record('b','2026-11-05','');b.booking.id='other';
  const rows=deliveryRows([a,b,record('c','2026-11-06','')],[{id:'a',name:'A'}]);
  assert.equal(new Set(rows.map(r=>r.key)).size,3);
+});
+
+test("未完了のみ keeps unconfirmed and reopened rows, excluding manual and automatic completions",()=>{
+ const rows=["auto","open","manual","reopened"].map(key=>({key}));
+ const done={completed:true,completedAt:"2026-12-25T03:20:00Z"};
+ const records={auto:{key:"auto",source:"seino",...done},manual:{key:"manual",...done},
+   reopened:{key:"reopened",completed:false,completedAt:null,autoDisabled:true}};
+ assert.deepEqual(incompleteDeliveries(rows,records),[rows[1],rows[3]]);
+ assert.deepEqual(incompleteDeliveries(rows,{}),rows);
+ assert.deepEqual(incompleteDeliveries(rows.slice(0,1),records),[]);
+ assert.equal(rows.length,4);
 });
