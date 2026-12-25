@@ -414,8 +414,8 @@ export function AllmightApplyForm({
       }} />}
 
       {/* 入力者情報 */}
-      <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-800">入力者情報</h2>
+      <section id={mode==="create"&&!inventory?"apply-applicant":undefined} className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+        <h2 className="text-sm font-semibold text-gray-800">入力者情報</h2>{mode==="create"&&!inventory&&<p className="apply-hint">お申し込みをする方の連絡先をご入力ください。</p>}
         <div className="mt-3 space-y-3">
           {operator ? (
               <div className="text-sm text-slate-700">
@@ -434,20 +434,20 @@ export function AllmightApplyForm({
           <div>
             <label htmlFor={fieldId("applicantEmail")} className={labelClass}>メールアドレス {req}</label>
             <EmailRecipientFields id={fieldId("applicantEmail")} value={applicantEmail} onChange={setApplicantEmail} cc={applicantCc} onCcChange={setApplicantCc} inputClass={inputClass}/>
-            <p className="mt-1 text-xs text-gray-500">申請完了・承認完了メールの宛先をTo・CCに分けて追加できます（合計20件まで）。案件担当者は自動でCCに入ります。<br/>配送伝票（伝票番号）に関するメールの送付先は、下の「伝票番号連絡先」に入力してください。</p>
+            <p className="mt-1 text-xs text-gray-500">申請・承認のお知らせを受け取るアドレスを To に入力します。共有したい方は CC に追加できます（合計20件まで）。案件担当者は自動で CC に入ります。<br/>配送の追跡番号は、下の「伝票番号連絡先」で通知先を指定します。</p>
           </div>
           </>}
               <div>
             <label htmlFor={fieldId("companyStaffName")} className={labelClass}>弊社担当者氏名 {req}</label>
             {inventory?<StaffNameField label="弊社担当者氏名" value={companyStaffName} external={externalStaff} onExternalChange={setExternalStaff} onChange={setCompanyStaffName} options={inventory.staff.map(s=>s.name)}/>:<input type="text" id={fieldId("companyStaffName")} value={companyStaffName} onChange={(e) => setCompanyStaffName(e.target.value)} maxLength={100} placeholder="例：吉永、田中、山田太郎" className={inputClass} />}
-            <p className="mt-1 text-xs text-gray-500">弊社の担当者名をご入力ください(社内で正式名称に確認・修正します)。</p>
+            <p className="mt-1 text-xs text-gray-500">ご案内したユニティの担当者名を入力してください。お客様ご自身の名前とは別です。</p>
           </div>
         </div>
       </section>
 
       {/* 基本情報 */}
-      <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-800">基本情報</h2>
+      <section id={mode==="create"&&!inventory?"apply-venue":undefined} className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+        <h2 className="text-sm font-semibold text-gray-800">基本情報</h2>{mode==="create"&&!inventory&&<p className="apply-hint">お申し込み企業の名前と、実際に商品を使う場所を教えてください。</p>}
         <div className="mt-3 space-y-3">
           <div>
             <label htmlFor={fieldId("agencyName")} className={labelClass}>企業名 {req}</label>
@@ -464,7 +464,7 @@ export function AllmightApplyForm({
 
       <BillingPreferenceFields allowSplit={!lockedEquipment} start={usageStart} end={usageEnd} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
 
-      <RentalProducts
+      <RentalProducts anchor={mode==="create"&&!inventory}
         count={filledCount} limit={ALLMIGHT_MAX_EQUIPMENT} locked={lockedEquipment}
         help={lockedEquipment ? "確保した商品を表示しています。" : `商品を選択してください（最大${ALLMIGHT_MAX_EQUIPMENT}台・同じ商品を複数選択できます）。`}
         onAdd={addEquipment} onRemove={removeEquipment}
@@ -482,7 +482,13 @@ export function AllmightApplyForm({
           address:[effPickupAddress,setPickupAddress],name:[effPickupReceiver,setPickupReceiver],contact:[effPickupContact,setPickupContact]}}
         to={[slipTo,setSlipTo]} cc={[slipCc,setSlipCc]} emergencyName={[emergencyName,setEmergencyName]} emergencyPhone={[emergencyPhone,setEmergencyPhone]} />
 
-      <RentalFormFooter fieldId={fieldId} value={[customerRequests,setCustomerRequests]}
+      <RentalFormFooter preview={mode==="create"&&!inventory?{
+          name:applicantName,email:applicantEmail,venue:eventBooth,start:usageStart,end:usageEnd,
+          products:effectiveEquipments.filter(Boolean),
+          billing:billingSplit&&crossesMonth(usageStart,usageEnd)?billingParts.map(r=>salesLabel(r.month)).join("、"):salesLabel(billingMonth,usageStart),
+          delivery:deliveryRequired?[deliveryDate,deliveryAddress,deliveryReceiver].filter(Boolean).join("　"):"手配なし",
+          pickup:pickupRequired?[pickupDate,effPickupAddress,effPickupReceiver].filter(Boolean).join("　"):"手配なし"
+        }:undefined} fieldId={fieldId} value={[customerRequests,setCustomerRequests]}
         deliveryRequired={deliveryRequired} editing={mode==="edit"} inventory={!!inventory}
         submitting={submitting}/>
     </fieldset></form>

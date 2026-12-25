@@ -158,3 +158,20 @@ test("three public forms expose the same visible sections and buttons even when 
   assert.match(filled,/aria-label="商品1の数量"[^>]*min="0"[^>]*value="0"/);
   assert.match(filled,/name="sns_promotion"/);
 });
+
+import {ApplicationPage} from '../components/apply/application-page';
+test('public application navigation and review link to real form sections',()=>{
+ for(const brand of ['オールマイト','てずくーる',"ЯyoGame'S"]){
+  const form=brand==='てずくーる'
+   ?React.createElement(ApplyForm,{formTypes,rentalPlans,productItems:[],minimumOrderQuantity:100})
+   :React.createElement(AllmightApplyForm,{formTypeId:'allmight',productOptions:['JET Cola']});
+  const html=render(React.createElement(ApplicationPage,{brand,children:form}));
+  assert.match(html,/送信前のご確認/);
+  for(const id of ['apply-applicant','apply-schedule','apply-products','delivery-information','pickup-information','apply-review']){
+   assert.ok(html.includes('href="#'+id+'"'),brand+' link '+id);
+   assert.equal(html.split('id="'+id+'"').length,2,brand+' target '+id);
+  }
+  if(brand==='てずくーる')assert.doesNotMatch(html,/rentalPlanId/);
+ }
+ assert.doesNotMatch(render(React.createElement(ApplyForm,{formTypes,rentalPlans,productItems:[],minimumOrderQuantity:100,inventory})),/送信前のご確認/);
+});

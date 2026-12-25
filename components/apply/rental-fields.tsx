@@ -1,4 +1,5 @@
 "use client";
+import { ApplicationReview, type ApplicationPreview } from "./application-review";
 import { formatPhoneNumber } from "@/lib/phone";
 import { phoneInputValue } from "@/components/apply/phone-input";
 import React, { useRef } from "react";
@@ -32,8 +33,9 @@ export function UsagePeriodFields({
   onDate: (kind: "start" | "end", date: string) => void;
 }) {
   return (
-    <section className={box}>
+    <section className={box} id={automatic?"apply-schedule":undefined}>
       <h2 className={title}>利用期間</h2>
+      {automatic&&<p className="apply-hint">イベントで使う日を選びます。1日だけの場合は、両方に同じ日を選んでください。</p>}
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {(["start", "end"] as const).map((kind) => (
           <label key={kind} className={label}>
@@ -55,6 +57,7 @@ export function UsagePeriodFields({
       {automatic && (
         <p className="mt-3 rounded-xl bg-blue-50 p-3 text-xs leading-6 text-slate-600">
           {SHIPPING_DATE_REQUEST_NOTE}
+          {start&&end&&start<=end&&<span className="apply-dates"><span>納品予定　{automaticShippingDay(start,-1)}</span><span>集荷予定　{automaticShippingDay(end,1)}</span></span>}
         </p>
       )}
     </section>
@@ -130,6 +133,7 @@ export function RentalShippingFields(p: Props) {
               {name}
               {!leg.required && "（不要）"}
             </h2>
+            {leg.required && !optional && <p className="apply-hint">{outbound?"商品をお届けする住所と、当日受け取る方の連絡先です。":"ご利用後に商品を引き取りに行く場所です。受け取り時と同じなら、下のチェックを入れてください。"}</p>}
             {leg.required && (
               <>
                 {optional && (
@@ -318,6 +322,7 @@ export function RentalFormHeader({
       >
         ← {backToRequest || editing ? "申請詳細に戻る" : inventory ? "予定の編集に戻る" : "事業選択に戻る"}
       </button>
+      {!editing&&!inventory&&<span className="apply-required"><strong>＊</strong> は必須</span>}
       {editing && (
         <p className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
           管理者による申請内容の編集です。保存しても申請完了メール・承認完了メールは再送されません。
@@ -333,6 +338,7 @@ export function RentalFormHeader({
 }
 
 export function RentalFormFooter({
+  preview,
   fieldId,
   value,
   deliveryRequired,
@@ -341,6 +347,7 @@ export function RentalFormFooter({
   submitting,
   disabled = false,
 }: {
+  preview?: ApplicationPreview;
   fieldId: FieldId;
   value: Field;
   deliveryRequired: boolean;
@@ -353,7 +360,7 @@ export function RentalFormFooter({
   const labelText = editing ? "編集内容を保存" : inventory ? "本登録して管理番号を発行" : "申請する";
   return (
     <>
-      <div>
+      <div id={preview?"apply-review":undefined}>
         <label htmlFor={fieldId("customerRequests")} className={label}>
           お客様からの要望 <span className="text-xs font-normal text-gray-500">（任意）</span>
         </label>
@@ -378,6 +385,7 @@ export function RentalFormFooter({
           </p>
         </aside>
       )}
+      {preview&&<ApplicationReview data={preview}/>}
       <button
         type="submit"
         disabled={submitting || disabled}

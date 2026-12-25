@@ -585,8 +585,8 @@ export function ApplyForm({
       {selected && (
         <>
           {/* 入力者情報 */}
-          <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-gray-800">入力者情報</h2>
+          <section id={mode==="create"&&!inventory?"apply-applicant":undefined} className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+            <h2 className="text-sm font-semibold text-gray-800">入力者情報</h2>{mode==="create"&&!inventory&&<p className="apply-hint">お申し込みをする方の連絡先をご入力ください。</p>}
             <div className="mt-3 space-y-3">
               {operator ? (
               <div className="text-sm text-slate-700">
@@ -623,7 +623,7 @@ export function ApplyForm({
                 <label htmlFor={fieldId("applicantEmail")} className={labelClass}>メールアドレス {req}</label>
                 <EmailRecipientFields id={fieldId("applicantEmail")} value={applicantEmail} onChange={setApplicantEmail} cc={applicantCc} onCcChange={setApplicantCc} inputClass={inputClass}/>
                 <p className="mt-1 text-xs text-gray-500">
-                  申請完了・承認完了メールの宛先をTo・CCに分けて追加できます（合計20件まで）。案件担当者は自動でCCに入ります。<br/>配送伝票（伝票番号）に関するメールの送付先は、下の「伝票番号連絡先」に入力してください。
+                  申請・承認のお知らせを受け取るアドレスを To に入力します。共有したい方は CC に追加できます（合計20件まで）。案件担当者は自動で CC に入ります。<br/>配送の追跡番号は、下の「伝票番号連絡先」で通知先を指定します。
                 </p>
               </div>
               </>}
@@ -638,15 +638,15 @@ export function ApplyForm({
                   className={inputClass}
                 />}
                 <p className="mt-1 text-xs text-gray-500">
-                  弊社の担当者名をご入力ください(社内で正式名称に確認・修正します)。
+                  ご案内したユニティの担当者名を入力してください。お客様ご自身の名前とは別です。
                 </p>
               </div>
             </div>
           </section>
 
           {/* 基本情報 */}
-          <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-gray-800">基本情報</h2>
+          <section id={mode==="create"&&!inventory?"apply-venue":undefined} className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+            <h2 className="text-sm font-semibold text-gray-800">基本情報</h2>{mode==="create"&&!inventory&&<p className="apply-hint">お申し込み企業の名前と、実際に商品を使う場所を教えてください。</p>}
             <div className="mt-3 space-y-3">
               <div>
                 <label htmlFor={fieldId("agencyName")} className={labelClass}>企業名 {req}</label>
@@ -676,7 +676,7 @@ export function ApplyForm({
           {isTezukuru&&<UsagePeriodFields fieldId={fieldId} start={eventStart} end={eventEnd} onDate={changeUsageDate} automatic={lockEventDates}/>}
 <BillingPreferenceFields allowSplit={!inventory} start={(isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):''))} end={(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
           {usesRentalPlan&&effectiveRentalStatus==='new_rental'&&<section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm"><label htmlFor={fieldId("rentalPlanId")} className={labelClass}>レンタルプラン {req}</label><select id={fieldId("rentalPlanId")} value={rentalPlanId} onChange={e=>setRentalPlanId(e.target.value)} className={inputClass}><option value="">選択してください</option>{rentalPlans.filter(p=>p.is_active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><p className="mt-1 text-xs text-gray-500">本登録する案件のレンタルプランを選択してください。</p></section>}
-          <RentalProducts
+          <RentalProducts anchor={mode==="create"&&!inventory}
             count={filledProductCount} limit={MAX_PRODUCTS}
             help={`商品を選び、数量（${minimumOrderQuantity}以上の整数）を入力してください。空欄の行は送信されません。`}
             onAdd={addProduct} onRemove={removeProduct}
@@ -750,7 +750,13 @@ export function ApplyForm({
         </>
       )}
 
-      <RentalFormFooter fieldId={fieldId} value={[customerRequests,setCustomerRequests]}
+      <RentalFormFooter preview={mode==="create"&&!inventory?{
+          name:applicantName,email:applicantEmail,venue:boothName,start:eventStart,end:eventEnd,
+          products:[...(usesRentalPlan&&effectiveRentalStatus==="new_rental"&&rentalPlanId?[rentalPlans.find(p=>p.id===rentalPlanId)?.name??""]:[]),...rentalItems.filter(r=>r.item_id).map(r=>(rentalItemsOptions?.find(o=>o.id===r.item_id)?.name??"キット")+" × "+r.quantity+"台"),...products.filter(p=>p.name).map(p=>p.name+" × "+(p.quantity===""?"数量未入力":p.quantity))],
+          billing:billingSplit&&crossesMonth(eventStart,eventEnd)?billingParts.map(r=>salesLabel(r.month)).join("、"):salesLabel(billingMonth,eventStart),
+          delivery:deliveryRequired?[deliveryDate,deliveryAddress,deliveryReceiver].filter(Boolean).join("　"):"手配なし",
+          pickup:pickupRequired?[pickupDate,effPickupAddress,effPickupHandover].filter(Boolean).join("　"):"手配なし"
+        }:undefined} fieldId={fieldId} value={[customerRequests,setCustomerRequests]}
         deliveryRequired={deliveryRequired} editing={mode==="edit"} inventory={!!inventory}
         submitting={submitting} disabled={!selected}/>
     </fieldset></form>

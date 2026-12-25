@@ -1,3 +1,4 @@
+import {ApplicationHero} from "@/components/apply/application-page";
 import Link from "next/link";
 import Image from "next/image";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -24,24 +25,10 @@ export default async function ApplyTopPage() {
   const allmightAvailable = ALLMIGHT_PUBLIC && activeAppIds.has(10);
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
-      <div className="application-page-heading flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">案件申請受付</h1>
-          <p className="mt-2 text-sm leading-relaxed text-gray-600">
-            お申し込み希望のコンテンツを選択してください
-          </p>
-        </div>
-        <Link
-          href="/admin/requests"
-          prefetch={false}
-          className="shrink-0 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50"
-        >
-          管理者画面
-        </Link>
-      </div>
-
-      <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:gap-6">
+    <main className="apply-journey apply-home">
+      <ApplicationHero/>
+      <div className="apply-pick"><h2>サービスを選択</h2><Link href="/admin/requests" prefetch={false}>管理者画面</Link></div>
+      <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:gap-6">
         <BusinessCard
           available={allmightAvailable}
           href="/apply/allmight"
@@ -114,14 +101,15 @@ function BusinessCard({
             />
           </div>
         ) : (
-          <h2 className="text-2xl font-bold tracking-tight text-indigo-800">{alt}</h2>
+          <span className="text-2xl font-bold tracking-tight text-indigo-800" aria-hidden="true">{alt}</span>
         )}
       </div>
-      <div className="mt-4 text-sm font-medium text-gray-700">{description}</div>
+      <h2 className="mt-4 text-lg font-bold">{alt}</h2>
+      <p className="mt-1 text-sm font-medium text-gray-600">{description}</p>
       <div className="mt-4">
         {available ? (
-          <span className="inline-flex items-center gap-1 text-sm font-semibold text-blue-700">
-            申請する →
+          <span className="apply-card-link">
+            申請フォームへ →
           </span>
         ) : (
           <span className="inline-flex items-center rounded-full bg-gray-200 px-3 py-1 text-xs font-semibold text-gray-600">
