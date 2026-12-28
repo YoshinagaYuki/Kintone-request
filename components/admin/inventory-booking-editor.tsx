@@ -1,5 +1,5 @@
 "use client";
-import { adminRange } from '@/lib/inventory/admin-reservation';
+import { adminRange } from "@/lib/inventory/admin-reservation";
 import type { LocalBooking } from "@/lib/inventory/custom-category";
 import { LocalConfirmationForm } from "./local-confirmation-form";
 import { LocalShippingRetry } from "./local-shipping-retry";
@@ -30,7 +30,8 @@ import {
 } from "@/lib/inventory/date-defaults";
 import type { InventoryRecord } from "@/lib/inventory/model";
 import { DspHandover, useDspHandover } from "./dsp-handover";
-import { useState } from "react";
+import { BookingOverview } from "./booking-overview";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { BoardBooking } from "@/lib/inventory/board";
@@ -61,6 +62,12 @@ export function InventoryBookingEditor({
   onCopyEnd?: () => void;
   requests: InventoryRecord[];
 }) {
+  const editHeading = useRef<HTMLHeadingElement>(null);
+  const datesHeading = useRef<HTMLHeadingElement>(null);
+  const jump = (target: HTMLHeadingElement | null) => {
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
+  };
   const registeredLocal = local?.case.booking_status === "registered";
   const hasRequest = booking.kind === "request" || registeredLocal;
   const detailId = local ? "local-" + local.case.id : booking.id;
@@ -332,9 +339,13 @@ export function InventoryBookingEditor({
     }
   }
 
+  const overview = (
+    <BookingOverview booking={booking} item={items.find((i) => i.id === itemId)?.name ?? "商品未設定"} />
+  );
   if (booking.awaitingRequestId)
     return (
       <>
+        {overview}
         <section className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
           <h3 className="font-semibold text-indigo-950">紐付け先の申請は本登録待ちです</h3>
           <p className="text-sm leading-6 text-indigo-900">
@@ -419,49 +430,80 @@ export function InventoryBookingEditor({
       />
     );
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          if (
-            dsp.dirty ||
-            dsp.busy ||
-            JSON.stringify({ form, transport, screen, number, additions }) !== initialConfirmationDraft
-          ) {
-            setError("未保存の変更があります。先に「変更を保存」してから番号を移動してください。");
-            return;
-          }
-          setPuzzleOpen(true);
-        }}
-        className="mb-3 flex min-h-12 w-full items-center justify-between rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-950"
-      >
-        <span>機器番号を移動・入れ替え</span>
-        <span aria-hidden="true">→</span>
-      </button>
+    <div className="booking-panel">
+      {overview}
+      <div className="bo-actions">
+        <button type="button" onClick={() => jump(editHeading.current)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m4 15 12-12 5 5-12 12-6 1zM13 6l5 5" />
+          </svg>
+          予定を編集
+        </button>
+        <button type="button" onClick={() => jump(datesHeading.current)}>
+          日程・配送を編集
+        </button>
+        {hasRequest && (booking.managementNo || registeredLocal) && (
+          <Link
+            onClick={(e) => {
+              if (dsp.dirty || dsp.busy) {
+                e.preventDefault();
+                const fold = dsp.panel.current?.closest("details");
+                if (fold) fold.open = true;
+                dsp.panel.current?.scrollIntoView({ block: "nearest" });
+                setError("DSPへの共有事項を保存してから進んでください。");
+              }
+            }}
+            href={`/admin/requests/${detailId}/edit`}
+            className="mb-3 flex min-h-11 items-center justify-between rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-900"
+          >
+            <span>申請内容を修正</span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (
+              dsp.dirty ||
+              dsp.busy ||
+              JSON.stringify({ form, transport, screen, number, additions }) !== initialConfirmationDraft
+            ) {
+              setError("未保存の変更があります。先に「変更を保存」してから番号を移動してください。");
+              return;
+            }
+            setPuzzleOpen(true);
+          }}
+          aria-label="機器番号を移動・入れ替え"
+        >
+          <span>番号移動・入替</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </div>
+      {error && <p className="mb-3 rounded-lg bg-rose-50 p-2 text-sm text-rose-800">{error}</p>}
       <DraftNotice draft={draft} />
-      <DspHandover editor={dsp} />
-      <InventoryExtensionFlag booking={booking} />
+      {dsp.key && (
+        <details className="bo-fold" open={!!dsp.error || dsp.dirty || undefined}>
+          <summary>
+            DSPへの共有事項
+            <small>
+              {dsp.error
+                ? "要確認"
+                : dsp.dirty
+                  ? "未保存"
+                  : dsp.current?.message
+                    ? "伝言あり"
+                    : "配送会社に公開"}
+            </small>
+          </summary>
+          <DspHandover editor={dsp} />
+        </details>
+      )}
+
       {local && (localWarning || (registeredLocal && !booking.managementNo)) && (
         <div role="alert" className="my-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           <p>{localWarning || "申請は保存済みです。配送管理への連携状況を確認してください。"}</p>
           <LocalShippingRetry id={local.case.id} />
         </div>
-      )}
-      {hasRequest && (booking.managementNo || registeredLocal) && (
-        <Link
-          onClick={(e) => {
-            if (dsp.dirty || dsp.busy) {
-              e.preventDefault();
-              dsp.panel.current?.scrollIntoView({ block: "nearest" });
-              setError("DSPへの共有事項を保存してから進んでください。");
-            }
-          }}
-          href={`/admin/requests/${detailId}/edit`}
-          className="mb-3 flex min-h-11 items-center justify-between rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-900"
-        >
-          <span>申請内容を修正</span>
-          <span aria-hidden="true">→</span>
-        </Link>
       )}
       {booking.kind === "request" && !booking.managementNo && (
         <section className="mb-4 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
@@ -504,35 +546,22 @@ export function InventoryBookingEditor({
           </p>
         </details>
       )}
-      {hasRequest && (
-        <div className="mb-3">
-          <button
-            type="button"
-            onClick={() => setMonthlyOpen((v) => !v)}
-            className="min-h-11 text-sm font-semibold text-indigo-700 underline"
-          >
-            月別の請求・売上
-          </button>
-          {monthlyOpen &&
-            (local ? (
-              <LocalBillingSummary booking={local.case} />
-            ) : (
-              <MonthlyBillingManager requestId={booking.id} onPlanSaved={() => setMonthlyPlanned(true)} />
-            ))}
-        </div>
-      )}
-      {monthlyPlanned && (
-        <p className="mb-3 rounded-lg bg-indigo-50 p-3 text-xs text-indigo-900">
-          月別に分割しました。追加の修正は、上の一覧から各月の申請を開いて行えます。
-        </p>
+      {booking.key && booking.managementNo && (
+        <details className="bo-fold">
+          <summary>配送・集荷の追跡番号を確認</summary>
+          <InventoryShipmentTracking key={trackingKey} bookingKey={trackingKey!} />
+        </details>
       )}
       <form
-        className="space-y-3"
+        className="bo-edit space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
           void save("edit", status === "registered" && !booking.managementNo && !hasRequest);
         }}
       >
+        <h3 className="bo-heading" tabIndex={-1} ref={editHeading}>
+          予定の編集　商品・機器番号・担当者
+        </h3>
         <fieldset disabled={busy || !!savedJob || monthlyPlanned} className="space-y-3">
           <p className="text-xs text-slate-500">
             {hasRequest
@@ -695,41 +724,13 @@ export function InventoryBookingEditor({
               背景スクリーンを1枚貸出する（大小共通在庫）
             </label>
           )}
-          {!!booking.managementNo && (
-            <div className="rounded-xl border border-violet-200 bg-violet-50 p-3">
-              <button
-                type="button"
-                onClick={() => {
-                  if (
-                    dsp.dirty ||
-                    dsp.busy ||
-                    JSON.stringify({ form, transport, screen, number, additions }) !==
-                      initialConfirmationDraft
-                  ) {
-                    setError(
-                      "未保存の変更があります。先に「変更を保存」してから延長・追加貸出を開いてください。",
-                    );
-                    return;
-                  }
-                  setExtending(true);
-                  onCopyStart?.();
-                }}
-                className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white"
-              >
-                延長・追加貸出（新しい申請）
-              </button>
-              <p className="mt-2 text-xs text-violet-900">
-                内容をコピーし、別の請求月・別の管理番号の申請を作成します。元の予定は変更しません。
-              </p>
-            </div>
-          )}
+          <h3 className="bo-heading" tabIndex={-1} ref={datesHeading}>
+            配送・集荷と利用日
+          </h3>
           {booking.slotDelivery && (
             <p className="text-[11px] text-slate-400">
               この商品の配送要否はレンタル管理内の指定です。kintoneには連携されません。
             </p>
-          )}
-          {booking.key && booking.managementNo && (
-            <InventoryShipmentTracking key={trackingKey} bookingKey={trackingKey!} />
           )}
           <div className="grid grid-cols-2 gap-3">
             {(["delivery", "pickup"] as const).map((kind) => {
@@ -940,6 +941,62 @@ export function InventoryBookingEditor({
           </div>
         )}
       </form>
+      <InventoryExtensionFlag booking={booking} />
+      {hasRequest && (
+        <div className="mb-3">
+          <button
+            type="button"
+            onClick={() => setMonthlyOpen((v) => !v)}
+            className="min-h-11 text-sm font-semibold text-indigo-700 underline"
+          >
+            月別の請求・売上
+          </button>
+          {monthlyOpen &&
+            (local ? (
+              <LocalBillingSummary booking={local.case} />
+            ) : (
+              <MonthlyBillingManager requestId={booking.id} onPlanSaved={() => setMonthlyPlanned(true)} />
+            ))}
+        </div>
+      )}
+      {monthlyPlanned && (
+        <p className="mb-3 rounded-lg bg-indigo-50 p-3 text-xs text-indigo-900">
+          月別に分割しました。追加の修正は、上の一覧から各月の申請を開いて行えます。
+        </p>
+      )}
+      {booking.managementNo && (
+        <details className="bo-fold">
+          <summary>延長・追加貸出の申請を作成</summary>
+          <fieldset disabled={busy || !!savedJob || monthlyPlanned}>
+            <div className="rounded-xl border border-violet-200 bg-violet-50 p-3">
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    dsp.dirty ||
+                    dsp.busy ||
+                    JSON.stringify({ form, transport, screen, number, additions }) !==
+                      initialConfirmationDraft
+                  ) {
+                    setError(
+                      "未保存の変更があります。先に「変更を保存」してから延長・追加貸出を開いてください。",
+                    );
+                    return;
+                  }
+                  setExtending(true);
+                  onCopyStart?.();
+                }}
+                className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white"
+              >
+                延長・追加貸出（新しい申請）
+              </button>
+              <p className="mt-2 text-xs text-violet-900">
+                内容をコピーし、別の請求月・別の管理番号の申請を作成します。元の予定は変更しません。
+              </p>
+            </div>
+          </fieldset>
+        </details>
+      )}
       {booking.status !== "blocked" &&
         (hasRequest || !!booking.managementNo || !!booking.awaitingRequestId) && (
           <InventoryCaseCancel
@@ -963,7 +1020,12 @@ export function InventoryBookingEditor({
         allowCancel={booking.kind !== "request" && !booking.awaitingRequestId && !booking.managementNo}
         onSaved={onClose}
       />
-      <InventoryMemo booking={booking} staffName={form.staff} version={version} onSaved={onClose} />
-    </>
+      <details className="bo-fold">
+        <summary>
+          社内メモ<small>{booking.memo ? "メモあり" : "社内のみ"}</small>
+        </summary>
+        <InventoryMemo booking={booking} staffName={form.staff} version={version} onSaved={onClose} />
+      </details>
+    </div>
   );
 }

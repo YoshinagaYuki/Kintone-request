@@ -1,3 +1,4 @@
+import "@/components/admin/booking-overview.css";
 import {AdminQuickNavigation} from '@/components/admin/admin-quick-navigation';
 import {Suspense} from 'react';
 import {AdminLiveRefresh} from '@/components/admin/admin-live-refresh';
