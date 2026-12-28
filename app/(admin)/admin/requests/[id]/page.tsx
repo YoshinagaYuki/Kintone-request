@@ -191,7 +191,7 @@ export default async function RequestDetailPage({
     : { data: [] },
     supabase
     .from("item_name_master")
-    .select("name, aliases, sort_order").is("inventory_role",null)
+    .select("name, aliases, sort_order, rental_pricing").is("inventory_role",null)
     .eq("category", itemCategory)
     .eq("is_active", true)
     .order("sort_order", { ascending: true }),
@@ -824,6 +824,7 @@ export default async function RequestDetailPage({
           dspHandoverNoteDefault={dspRow?.data?.message ?? ""}
           dspHandoverUnavailable={isShippingBusiness && !dspRow?.data}
           shipping={approvalShipping}
+          tariffs={isAllmight ? Object.fromEntries((itemData??[]).map(r=>[r.name,r.rental_pricing])) : undefined}
           requestId={request.id}
           status={request.status}
           previewOk={preview?.ok ?? false}
