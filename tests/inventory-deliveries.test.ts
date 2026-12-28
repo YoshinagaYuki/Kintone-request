@@ -7,3 +7,31 @@ test('exclude weekends, deleted, no-delivery, blocked, and unknown delivery date
 test('duplicate record identity is not counted twice; separate unnumbered requests remain distinct',()=>{const a=record('1','2026-10-26','a','');const b=record('2','2026-10-26','b','');b.booking.id='other';assert.equal(deliveryRows([a,a,b],items).length,2);});
 
 test('system application wins over spreadsheet entries with the same management number, even if store or shipping changed',()=>{const original=record('sheet','2026-10-27');original.booking.kind='imported';original.booking.store='旧店舗名';const current=record('current','2026-10-29');const rows=deliveryRows([original,current],items);assert.equal(rows.length,1);assert.equal(rows[0].store,'店舗');assert.equal(rows[0].date,'2026-10-29');assert.equal(rows[0].contents[0].quantity,1);current.booking.deliveryRequired=false;assert.equal(deliveryRows([original,current],items).length,0);});
+
+import {incompleteDeliveries} from '../lib/inventory/delivery-completion';
+import {loadWarehouseDeliveryTracking} from '../lib/inventory/delivery-tracking';
+test('weekly pickup is grouped by pickup day independently of outbound date, completion and need',()=>{
+ const a=record('a','2026-12-28'),b=record('b','2026-12-21'),c=record('c','2026-12-28');
+ for(const r of [a,b,c])r.booking.pickup='2026-12-28';
+ b.booking.deliveryRequired=false;
+ c.booking.pickupRequired=false;
+ const rows=deliveryRows([a,b,c],items,'pickup');
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].contents[0].quantity,2);
+ const key=deliveryRows([a],items)[0].key;
+ assert.equal(key,JSON.stringify(['number:1046','2026-12-28']));
+ assert.notEqual(key,rows[0].key);
+ assert.equal(incompleteDeliveries(rows,{[key]:{key,completed:true,completedAt:null}}).length,1);
+ b.booking.pickup='2027-01-04';
+ assert.equal(deliveriesInWeek(deliveryRows([b],items,'pickup'),'2026-12-29',1).length,1);
+ assert.deepEqual(deliveryRows([c,{...a,deleted:true},record('d','2026-12-28')],items,'pickup'),[]);
+});
+test('pickup tracking uses the return slip only, including when the outbound slip is missing',async()=>{
+ const t=await loadWarehouseDeliveryTracking(['1046'],10,11,async(app,_query,fields)=>{
+   assert.ok(fields.includes('tracking_no_pickup'));
+   assert.ok(!fields.includes('tracking_no_ship'));
+   return [{管理番号:{value:'1046'},tracking_no_pickup:{value:app===11?'return':'old'},carrier_pickup:{value:'佐川'}}];
+ },'pickup');
+ assert.equal(t['1046'].number,'return');
+ assert.equal(t['1046'].carrier,'佐川');
+});

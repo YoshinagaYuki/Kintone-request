@@ -30,6 +30,7 @@ export const InventoryToolbar = memo(function InventoryToolbar({
   product?: string;
   localEditor?: (key: string, onClose: () => void) => React.ReactNode;
 }) {
+  const pickups = useMemo(() => deliveryRows(model.records, model.items,"pickup"), [model.records, model.items]);
   const rows = useMemo(() => deliveryRows(model.records, model.items), [model.records, model.items]);
   return (
     <>
@@ -44,7 +45,7 @@ export const InventoryToolbar = memo(function InventoryToolbar({
         </div>
         <div className="inventory-toolbar">
           <div className="inventory-quick-actions">
-            <InventoryDeliveries
+            <InventoryDeliveries pickups={pickups}
               business={business}
               endpoint={business.startsWith("custom_") ? "/api/admin/inventory/local-deliveries" : undefined}
               rows={rows}

@@ -253,3 +253,14 @@
  .inventory-list-header:has(.delivery-filter) { padding-block:8px }
  .delivery-filter { margin-top:6px }
 }
+
+.weekly-directions {display:flex;gap:6px;margin-top:12px;border-bottom:1px solid #dbe3f3}
+.weekly-directions button {flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;font-size:15px;font-weight:700;color:#52617a;border-bottom:3px solid transparent;border-radius:10px 10px 0 0}
+.weekly-directions span {font-size:12px;border-radius:7px;background:#fff;padding:2px 7px}
+.weekly-directions button[aria-pressed=true] {color:#3549b5;background:#ebefff;border-color:#4656cf}
+.weekly-directions button:last-child[aria-pressed=true] {color:#723caa;background:#f4edff;border-color:#884ec9}
+.inventory-list-dialog:has(.weekly-directions){max-height:min(92dvh,900px);margin-block:auto}
+@media(max-height:580px){
+ .inventory-list-dialog[open]:has(.weekly-directions){display:block;overflow-y:auto}
+ .inventory-list-header:has(.weekly-directions){position:static}
+}

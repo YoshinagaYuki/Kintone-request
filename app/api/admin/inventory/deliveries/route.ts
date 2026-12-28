@@ -28,8 +28,9 @@ export async function GET(req: NextRequest) {
     if (!await allowed(access.admin.id, business)) return response({ error: 'この事業を操作する権限がありません。' }, 403);
     if(req.nextUrl.searchParams.get('tracking')==='1'){
       const model=await loadInventoryModel(access.db,'',business);
-      const rows=deliveryRows(model.records,model.items).filter(row=>row.date>=range.from&&row.date<=range.to);
-      try{return response({...(req.nextUrl.searchParams.get("warehouse")==="1"?{rows}:{}),tracking:await deliveryTrackingForRental(rows.map(row=>row.managementNo),business),checkedAt:new Date().toISOString()});}
+      const direction=req.nextUrl.searchParams.get('direction')==='pickup'?'pickup':'delivery';
+      const rows=deliveryRows(model.records,model.items,direction).filter(row=>row.date>=range.from&&row.date<=range.to);
+      try{return response({...(req.nextUrl.searchParams.get("warehouse")==="1"?{rows}:{}),tracking:await deliveryTrackingForRental(rows.map(row=>row.managementNo),business,direction),checkedAt:new Date().toISOString()});}
       catch{return response({error:'配送情報を取得できませんでした。時間をおいて再読み込みしてください。'},502);}
     }
     const result = await createAdminClient().from('inventory_delivery_completions').select(COMPLETION_FIELDS).eq('business', business).gte('delivery_date', range.from).lte('delivery_date', range.to);
@@ -47,7 +48,7 @@ export async function PUT(req: NextRequest) {
     if (!await allowed(access.admin.id, input.business)) return response({ error: 'この事業を操作する権限がありません。' }, 403);
     const model = await loadInventoryModel(access.db, '', input.business);
     let row;
-    try { row = completionDelivery(deliveryRows(model.records, model.items), input.key); }
+    try { row = completionDelivery(deliveryRows(model.records, model.items,input.key.startsWith('pickup:')?'pickup':'delivery'), input.key); }
     catch (error) { return response({ error: (error as Error).message }, 409); }
     // Separate progress table: no stock clock, spreadsheet push, request status or kintone writes.
     const result = await createAdminClient().from('inventory_delivery_completions').upsert({
