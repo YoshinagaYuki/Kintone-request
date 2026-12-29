@@ -36,21 +36,6 @@
 .inventory-list-header { background:linear-gradient(110deg,#fafbff,#fff); }
 .inventory-case-card { border-color:#dfe6f0; box-shadow:0 2px 6px #22345a03; }
 .ui-eyebrow { margin-bottom:5px; color:#6a7cbd; font-size:10px; font-weight:700; letter-spacing:.15em; }
-.requests-page-header { align-items:center; padding:22px 24px; border:1px solid #dfe5f1; border-radius:18px; background:linear-gradient(120deg,#fff,#f2f5ff); box-shadow:var(--ui-card-shadow); }
-.request-status-filter { padding:6px; border:1px solid #e0e6f0; border-radius:14px; background:#ffffffc9; gap:5px; }
-.request-status-filter a { display:inline-flex; align-items:center; min-height:34px; border-color:transparent; border-radius:9px; font-size:12px; }
-.request-status-filter a.bg-blue-600 { background:#465bd1; box-shadow:0 2px 6px #465bd125; }
-.requests-bulk-bar { padding-inline:4px; font-size:12px; }
-.requests-bulk-bar button { border-radius:9px; }
-.requests-table { border-color:#dfe5ef; border-radius:16px; box-shadow:var(--ui-card-shadow); }
-.requests-table thead { background:#f5f7fc; color:#718099; }
-.requests-table thead th { font-size:11px; font-weight:600; }
-.requests-table tbody td { border-color:#edf0f6; }
-.requests-table tbody tr:hover { background:#f5f7ff; }
-.requests-table td,.request-card { overflow-wrap:anywhere; }
-.request-business-label { display:inline-flex; white-space:nowrap; border-radius:7px; padding:4px 7px; font-size:11px; color:#4d5eaa; background:#f0f3ff; }
-.request-business-label.is-tezukuru { color:#30786f; background:#edf8f4; }
-.request-card { border-color:#dfe5ef; border-radius:14px; box-shadow:0 3px 12px #24365a05; }
 .status-badge { box-shadow:inset 0 0 0 1px #17243b08; }
 @media(max-width:639px) {
  .application-shell main { padding-top:18px; padding-inline:14px; }
@@ -61,9 +46,6 @@
  .application-form section { border-radius:14px; }
  .application-form input:not([type="checkbox"]):not([type="radio"]),.application-form select,.application-form textarea { min-height:44px; font-size:16px; }
  .application-form button { min-height:44px; }
- .requests-page-header { padding:18px; border-radius:16px; gap:16px; }
- .request-status-filter { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; }
- .request-status-filter a { flex-shrink:0; min-height:40px; }
  .rental-header [aria-label="スマホ管理メニュー"] { border-radius:16px; box-shadow:0 12px 36px #22345a20; }
 }
 @media(prefers-reduced-motion:reduce) { .application-form * { transition:none!important; } }
@@ -89,18 +71,11 @@
 .management-table tbody tr:hover { background:#f5f7ff; }
 .management-table td { border-color:#edf0f6; }
 .management-settings>div { padding:20px; }
-.requests-page-header { padding:18px 20px; }
-.requests-page-header .ui-eyebrow { display:none; }
-.requests-workspace { padding-top:24px; }
-.requests-bulk-bar:has(>p:only-child) { min-height:20px; margin-top:12px; }
 @media(max-width:639px) {
  .management-workspace { padding-top:20px; }
  .management-form,.management-settings>div { padding:16px; }
  .management-form input:not([type="checkbox"]),.management-form select,.management-settings input:not([type="checkbox"]),.management-settings textarea { min-height:44px; font-size:16px; max-width:100%; }
  .management-form button,.management-settings button { min-height:44px; }
- .requests-workspace { padding-top:20px; }
- .requests-page-header { margin-top:0; padding:16px; gap:12px; }
- .requests-page-header>div:first-child>p:last-child { font-size:12px; line-height:1.65; }
 }
 .management-settings>p,.management-settings>button[type="submit"] { grid-column:1/-1; }
 .management-settings>button[type="submit"] { justify-self:start; min-height:42px; padding-inline:24px; }
@@ -262,15 +237,6 @@
 .inventory-delivery-progress label:has(input:disabled) { cursor:wait; }
 .inventory-delivery-progress input:focus-visible { outline:2px solid #398264; outline-offset:3px; }
 
-/* 確認待ちは行全体を着色し、PC・スマホとも一覧で見つけやすくする。 */
-.requests-table tbody tr.request-pending,
-.request-card.request-pending { background-color:#fffbeb; }
-.requests-table tbody tr.request-pending:hover,
-.requests-table tbody tr.request-pending:focus,
-.request-card.request-pending:active,
-.request-card.request-pending:focus { background-color:#fef3c7; }
-.requests-table tbody tr.request-pending td:first-child { box-shadow:inset 4px 0 0 #f59e0b; }
-.request-card.request-pending { border-left:4px solid #f59e0b; }
 
 /* Shared action hierarchy: indigo for next steps, amber for waiting, green for completion. */
 .admin-shell :is(button,a,input,select,textarea):focus-visible { outline:2px solid #6366f1; outline-offset:3px; }
@@ -280,9 +246,6 @@
 .admin-section-group .admin-section-nav [aria-current="page"] { background:#fff; color:#4338ca; box-shadow:0 1px 5px #0f172a12,inset 0 0 0 1px #c7d2fe; }
 .review-workflow ol { list-style:none; padding:0; }
 .review-workflow button { min-height:42px; }
-.requests-table th,.requests-table td:nth-child(5),.requests-table td:last-child { white-space:nowrap; }
-.requests-table td:nth-child(4) { min-width:200px; }
-.requests-table td:nth-child(4)>div:last-child { overflow-wrap:anywhere; }
 .management-workspace>h1,.request-detail h1 { text-wrap:balance; }
 .management-settings #drive-links { background:#f8fcfa; box-shadow:none; }
 .management-settings #drive-links>div>div { box-shadow:none; }
@@ -296,5 +259,4 @@
  .review-workflow ol li { padding:8px 6px; font-size:10px; line-height:1.7; }
  .review-workflow button { min-height:44px; }
  .review-workflow :is(input,textarea) { min-width:0; font-size:16px; }
- .request-card> a>div:first-child { flex-wrap:wrap; gap:8px; }
 }

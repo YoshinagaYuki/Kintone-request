@@ -54,7 +54,8 @@ type ShippingSlot = {
   deliveryDate?: string;
   pickupDate?: string;
 };
-function products(row: DspSource) {
+type DispatchPlan = Pick<DspSource, "data" | "business" | "no_delivery" | "no_pickup">;
+function products(row: DispatchPlan) {
   const d = row.data;
   const local = row.business === "ryogames";
   const baseDate = str(d[local ? "delivery_date" : "配送日付"]);
@@ -112,6 +113,15 @@ function products(row: DspSource) {
     for (let i = 1; i <= 10; i++) add(d[`コンテンツ${i}`], d[`数量${i}`] ?? 1, true);
   }
   return { items, baseDate, canDeliver, canCollect, hidden: physical > 0 && physical === removed };
+}
+
+/** Same slot removals, monthly splits and continuous handoffs as the delivery portal. */
+export function dispatchRequirements(row: DispatchPlan) {
+  const { items, hidden, canDeliver, canCollect } = products(row);
+  return {
+    delivery: !hidden && (items.length ? items.some(i => i.delivery) : canDeliver),
+    pickup: !hidden && (items.length ? items.some(i => i.pickup) : canCollect),
+  };
 }
 
 function describe(items: Product[]) {

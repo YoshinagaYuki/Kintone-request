@@ -59,6 +59,37 @@ try {
       "utf8",
     ),
   );
+  await exec(`
+    create table dsp_shipments(case_key text,management_no text,business text,no_delivery boolean,no_pickup boolean,
+      data jsonb,delivery jsonb,pickup jsonb,cached jsonb);
+    create table inventory_shipment_tracking(business text,management_no text,source text);
+    insert into dsp_shipments values('request:test','9','allmight',false,false,
+      '{"配送住所":"非公開","機器商品①":"商品","to":"非公開"}',null,'{"number":"","url":"非公開"}',
+      '{"found":true,"pickup":{"number":"123","url":"非公開"}}');
+    insert into inventory_shipment_tracking values('allmight','9','rental');
+    grant select on dsp_shipments,inventory_shipment_tracking to service_role;
+    alter table requests add column approved_contents jsonb;
+    alter table inventory_local_bookings add column start_date date, add column end_date date,
+      add column equipment_lines jsonb, add column quantity int;
+    alter table inventory_local_applications add column item_id uuid;
+    alter table item_name_master add column name text;
+    update item_name_master set name='レンタルA';
+    update inventory_local_applications set item_id='${brand}',payload=payload||'{"start_date":"2027-01-01","end_date":"2027-01-02","quantity":3}';
+    update inventory_local_bookings set start_date='2026-12-31',end_date='2027-01-01',
+      equipment_lines='[{"item_id":"${brand}","quantity":2,"numbers":[5,6]}]';
+    update requests set management_no='9', parsed_data=parsed_data||'{"機器商品①":"旧商品","配送住所":"非公開"}',
+      approved_contents='{"機器商品①":"承認済み商品"}' where id='${native}';
+  `);
+  await exec(
+    readFileSync(
+      new URL("../../supabase/migrations/20261229010910_rental_request_board.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  const board = () =>
+    rows(
+      "select id,management_no,summary from rental_request_board order by board_priority,board_number desc nulls last,created_at desc,id",
+    );
   const visible = () =>
     rows("select id,brand,status from rental_request_index where deleted_at is null order by id");
   await exec("set role authenticated");
@@ -70,13 +101,47 @@ try {
     (await rows("select id from rental_request_index where search_text ilike '%仮店舗%'"))[0].id,
     "application-" + pending,
   );
+  await assert.rejects(rows("select * from rental_request_dispatch"), /permission denied/);
+  const initial = await board();
+  assert.deepEqual(
+    initial.map((r) => r.management_no),
+    [null, null, "123", "9"],
+  );
+  assert.deepEqual(initial.find((r) => r.id === native).summary, { "機器商品①": "承認済み商品" });
+  assert.deepEqual(initial.find((r) => r.id === "local-" + registered).summary, {
+    start: "2026-12-31",
+    end: "2027-01-01",
+    items: [{ name: "レンタルA", quantity: 2 }],
+  });
+  assert.deepEqual(initial.find((r) => r.id === "application-" + pending).summary.items, [
+    { name: "レンタルA", quantity: "3" },
+  ]);
+  // The oldest pending request is still on page one; numbers sort numerically across page two.
+  await exec(`reset role;begin;
+    insert into requests (id,form_type_id,status,management_no,created_at)
+      select gen_random_uuid(),'${brand}','registered',n::text,now() from generate_series(1000,1100) n;
+    insert into requests (id,form_type_id,status,management_no,created_at)
+      values(gen_random_uuid(),'${brand}','approved','99999999999999999999',now()),
+            (gen_random_uuid(),'${brand}','approved','not-issued',now());
+    set role authenticated;`);
+  const sorted = (await board()).map((r) => r.management_no);
+  assert.deepEqual(sorted.slice(0, 4), [null, null, "99999999999999999999", "1100"]);
+  assert.deepEqual(sorted.slice(99), ["1004", "1003", "1002", "1001", "1000", "123", "9", "not-issued"]);
+  await exec("rollback;set role authenticated");
   await assert.rejects(archive("local-" + registered), /permission denied/);
   await exec("reset role;set role service_role");
+  const dispatch = (await rows("select * from rental_request_dispatch"))[0];
+  assert.equal(dispatch.rental_owned, true);
+  assert.equal(dispatch.delivery, null);
+  assert.equal(dispatch.pickup.number, "");
+  assert.equal(dispatch.cached.pickup.number, "123");
+  assert.equal(JSON.stringify(dispatch).includes("非公開"), false);
   await assert.rejects(archive("application-" + pending, native, false, true), /request_unavailable/);
   assert.equal((await visible()).length, 4);
   await exec(`insert into admin_user_categories values('${staff}','custom')`);
   await archive("application-" + pending + "," + "local-" + registered, native);
   assert.equal((await visible()).length, 1);
+  assert.equal((await board()).length, 1);
   assert.equal((await rows("select * from inventory_local_shipping_jobs")).length, 1);
   await assert.rejects(
     exec(`update public.inventory_local_applications set status='approved' where id='${pending}'`),
@@ -96,8 +161,10 @@ try {
   await assert.rejects(approve(1), /review_changed/);
   await exec("reset role;update admin_users set status='disabled';set role authenticated");
   assert.equal((await visible()).length, 0);
+  assert.equal((await board()).length, 0);
   await exec("reset role;set role anon");
   await assert.rejects(visible(), /permission denied/);
+  await assert.rejects(board(), /permission denied/);
   console.log(
     "PASS – unified request list, per-brand authorization, atomic mixed archive, safe restore, review concurrency, RLS",
   );

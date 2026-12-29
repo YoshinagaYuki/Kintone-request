@@ -31,10 +31,11 @@ export function splitRequestKeys(keys: unknown) {
   return { nativeIds, localKeys };
 }
 
-export function requestListLink(term: string, status?: string, brand?: RequestBrand, page = 1) {
+export function requestListLink(term: string, status?: string, brand?: RequestBrand, page = 1, ascending = false) {
   const base = requestSearchHref(term, status);
   const params = new URLSearchParams(base.split("?")[1] ?? "");
   if (brand) params.set("brand", brand);
+  if (ascending) params.set("order", "asc");
   if (Number.isSafeInteger(page) && page > 1) params.set("page", String(page));
   return "/admin/requests" + (params.size ? "?" + params.toString() : "");
 }

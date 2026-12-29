@@ -16,4 +16,20 @@ export function withBookingMemos(records:InventoryRecord[],edits:BookingEdit[],l
  });
 }
 const normalized=(text:string)=>text.normalize('NFKC').toLocaleLowerCase('ja').trim();
-export function searchBookingMemos(records:InventoryRecord[],query:string,names:Map<string,string>){const words=normalized(query).split(/\s+/).filter(Boolean);if(!words.length)return[];return records.filter(r=>!r.deleted&&r.booking.status!=='blocked'&&words.every(word=>normalized([r.booking.memo,r.booking.staff,r.booking.store,r.booking.managementNo,names.get(r.itemId)].filter(Boolean).join(' ')).includes(word))).sort((a,b)=>b.booking.start.localeCompare(a.booking.start)||a.booking.store.localeCompare(b.booking.store,'ja'));}
+// One normalized entry per booking, built only once a search is actually used.
+// A new records/catalog snapshot gets its own index, with no cross-user storage.
+export function bookingMemoSearch(records:InventoryRecord[],names:Map<string,string>){
+  let index:{record:InventoryRecord;text:string}[]|undefined;
+  return (query:string)=>{
+    const words=normalized(query).split(/\s+/).filter(Boolean);
+    if(!words.length)return [];
+    index??=records.filter(r=>!r.deleted && r.booking.status!=="blocked").map(record=>{
+      const {memo,staff,store,managementNo}=record.booking;
+      return {record,text:normalized([memo,staff,store,managementNo,names.get(record.itemId)].filter(Boolean).join(" "))};
+    }).sort(({record:a},{record:b})=>b.booking.start.localeCompare(a.booking.start)||a.booking.store.localeCompare(b.booking.store,"ja"));
+    return index.filter(r=>words.every(word=>r.text.includes(word))).map(r=>r.record);
+  };
+}
+export function searchBookingMemos(records:InventoryRecord[],query:string,names:Map<string,string>){
+  return bookingMemoSearch(records,names)(query);
+}

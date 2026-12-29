@@ -10,7 +10,6 @@ import type {WarehouseClosure} from '@/lib/inventory/warehouse-calendar';
 import { HomeScreenStart } from "@/components/admin/home-screen-start";
 import {homePage} from "@/lib/home-screen";
 import {AdminSectionNav} from "@/components/admin/admin-section-nav";
-import { AdminHeader } from "@/components/admin/admin-header";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { currentAdminContext, touchLastLogin } from "@/lib/admin-users";
@@ -49,10 +48,9 @@ export default async function AdminLayout({
     <DraftOwnerProvider value={draftOwner}><WarehouseCalendarProvider closures={closures}><div className="admin-shell min-h-screen">
       <Suspense fallback={null}><AdminLiveRefresh initialVersion={liveVersion}/><InventoryViewMemory/></Suspense>
       <HomeScreenStart preferred={preferred}/>
-      <AdminHeader categories={inventoryCategories}/>
+      <AdminQuickNavigation categories={inventoryCategories}/>
       <AdminSectionNav/>
       {children}
-      <AdminQuickNavigation categories={inventoryCategories}/>
     </div></WarehouseCalendarProvider></DraftOwnerProvider>
   );
 }

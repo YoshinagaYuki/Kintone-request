@@ -1,172 +1,208 @@
-import { REQUEST_BRANDS, requestListLink, requestBrand } from "@/lib/rental-requests";
-import { requestSearchTerm } from "@/lib/admin-quick-navigation";
 import Link from "next/link";
+import Form from "next/form";
+import { REQUEST_BRANDS, requestListLink, requestBrand, type RequestBrand } from "@/lib/rental-requests";
+import { requestSearchTerm } from "@/lib/admin-quick-navigation";
 import { createClient } from "@/lib/supabase/server";
+import { toListRow, type BoardRecord } from "@/lib/request-board";
 import { PushPermission } from "@/components/admin/push-permission";
 import { PushTestButton } from "@/components/admin/push-test-button";
-import { RequestsList, type RequestListRow } from "@/components/admin/requests-list";
-import { REQUEST_STATUSES, STATUS_LABELS, type RequestStatus } from "@/types/request";
+import { RequestsList } from "@/components/admin/requests-list";
+import { BoardIcon } from "@/components/admin/board-icon";
+import { REQUEST_STATUSES, type RequestStatus } from "@/types/request";
+import "@/components/admin/request-board.css";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "申請一覧｜レンタル管理" };
+const filterLabels: Record<RequestStatus, string> = {
+  pending: "承認待ち",
+  approved: "登録処理中",
+  registered: "本登録済み",
+  register_failed: "kintone登録失敗",
+  rejected: "差戻し",
+};
+const pageSize = 100;
 
 export default async function RequestsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; inventory?: string; q?: string; brand?: string; page?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    inventory?: string;
+    q?: string;
+    brand?: string;
+    page?: string;
+    order?: string;
+  }>;
 }) {
-  const { status, inventory, q, brand, page } = await searchParams;
+  const { status, inventory, q, brand, page, order } = await searchParams;
   const term = requestSearchTerm(q);
-  const statusFilter = REQUEST_STATUSES.includes(status as RequestStatus) ? (status as RequestStatus) : null;
-
-  const supabase = await createClient();
+  const state = REQUEST_STATUSES.find((s) => s === status);
   const selectedBrand = requestBrand(brand);
+  const ascending = order === "asc";
   const current = typeof page === "string" && /^[1-9][0-9]{0,4}$/.test(page) ? Number(page) : 1;
-  const offset = (current - 1) * 100;
-  // Keep the large application payloads on the database side, including for searches.
-  let query = supabase
-    .from("rental_request_index")
+  const offset = (current - 1) * pageSize;
+  const href = (n = 1) => requestListLink(term, state, selectedBrand, n, ascending);
+  const db = await createClient();
+  let query = db
+    .from("rental_request_board")
     .select(
-      "id,staff_review_state,status,management_no,created_at,form_type_name,applicant_name,applicant_email,store_name,staff_name",
+      "id,brand,category,staff_review_state,status,management_no,created_at,form_type_name,applicant_name,applicant_email,store_name,staff_name,summary",
+      { count: "exact" },
     )
-    .is("deleted_at", null)
-    .order("created_at", { ascending: false })
+    .order("board_priority")
+    .order("board_number", { ascending, nullsFirst: false })
+    .order("created_at", { ascending: false, nullsFirst: false })
     .order("id")
-    .range(offset, offset + 100);
+    .range(offset, offset + pageSize - 1);
   if (selectedBrand) query = query.eq("brand", selectedBrand);
-  if (statusFilter) query = query.eq("status", statusFilter);
+  if (state) query = query.eq("status", state);
   if (term) query = query.ilike("search_text", `%${term}%`);
-  const { data, error } = await query;
-  const canNext = (data?.length ?? 0) > 100;
-  const rows = (data ?? []).slice(0, 100) as unknown as RequestListRow[];
-  const link = (keyword = term, state = statusFilter ?? undefined, b = selectedBrand, n = 1) =>
-    requestListLink(keyword, state, b, n);
-
+  const { data, count, error } = await query;
+  const records = (data ?? []) as BoardRecord[];
+  const total = count ?? records.length;
+  // The current waybill lookup runs separately; a stored snapshot may be out of date.
+  const rows = records.map(toListRow);
+  const pending =
+    state === "pending"
+      ? total
+      : !state &&
+          current === 1 &&
+          (!rows.length || rows.at(-1)?.status !== "pending" || total === rows.length)
+        ? rows.filter((r) => r.status === "pending").length
+        : null;
+  const brands: { slug?: RequestBrand; name: string }[] = [{ name: "すべての事業" }, ...REQUEST_BRANDS];
   return (
-    <main className="requests-workspace mx-auto w-full max-w-5xl px-4 py-8 sm:py-10">
-      {/* 初回のみ通知許可バナー(許可済みなら購読を自動メンテナンス) */}
+    <main className="request-board">
       <PushPermission />
       {inventory === "unassigned" && (
-        <p
-          role="alert"
-          className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-        >
+        <p className="rb-alert" role="alert">
           本登録が完了しましたが、機器番号が未割当の商品があります。在庫管理表で機器番号を確認してください。
         </p>
       )}
-
-      <div className="requests-page-header mt-4 flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <p className="ui-eyebrow">申請管理</p>
-          <h1 className="text-xl font-bold sm:text-2xl">申請一覧</h1>
-          <p className="mt-2 text-sm text-slate-500">届いた申請を確認し、承認・登録状況を管理します。</p>
+      <header className="rb-heading">
+        <div className="rb-title">
+          <span className="rb-mark">
+            <BoardIcon name="requests" size={23} />
+          </span>
+          <h1>申請一覧</h1>
+          {!error && <span className="rb-count">{total.toLocaleString("ja-JP")}件</span>}
         </div>
-        <div className="flex flex-wrap items-baseline gap-3">
-          <Link
-            href="/admin/businesses/ryogames"
-            className="text-sm font-medium text-indigo-700 hover:underline"
-          >
+        <div className="rb-links">
+          <Link prefetch={false} href="/admin/businesses/ryogames">
+            <BoardIcon name="sales" />
             ЯyoGame&apos;S 売上・請求管理
           </Link>
-          <Link href="/admin/requests/trash" className="text-sm font-medium text-gray-600 hover:underline">
-            🗑 ゴミ箱
+          <Link prefetch={false} href="/admin/requests/trash">
+            <BoardIcon name="trash" />
+            ゴミ箱
           </Link>
           <PushTestButton />
-          <p className="text-sm text-gray-500">
-            {statusFilter ? `${STATUS_LABELS[statusFilter]}: ` : ""}
-            {rows.length ? `${offset + 1}〜${offset + rows.length}件を表示` : "0件"}
-          </p>
         </div>
-      </div>
-
-      <nav
-        aria-label="事業で絞り込み"
-        className="mt-5 grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-100/80 p-1 sm:grid-cols-4"
-      >
-        {[{ slug: undefined, name: "すべての事業" }, ...REQUEST_BRANDS].map((b) => (
-          <Link
-            key={b.slug ?? "all"}
-            href={requestListLink(term, statusFilter ?? undefined, b.slug)}
-            prefetch={false}
-            aria-current={selectedBrand === b.slug ? "page" : undefined}
-            className={`rounded-xl px-2 py-3 text-center text-sm font-semibold transition-colors ${selectedBrand === b.slug ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600 hover:bg-white/80"}`}
-          >
-            {b.name}
-          </Link>
-        ))}
-      </nav>
-      <form
-        action="/admin/requests"
-        method="get"
-        className="admin-request-search"
-        role="search"
-        aria-label="申請を検索"
-      >
-        {selectedBrand && <input type="hidden" name="brand" value={selectedBrand} />}
-        {statusFilter && <input type="hidden" name="status" value={statusFilter} />}
-        <label htmlFor="request-keyword">案件を探す</label>
-        <div>
+      </header>
+      <section className="rb-controls" aria-label="申請を絞り込む">
+        <nav aria-label="事業で絞り込み" className="rb-brands">
+          {brands.map((b) => (
+            <Link
+              key={b.slug ?? "all"}
+              href={requestListLink(term, state, b.slug, 1, ascending)}
+              prefetch={false}
+              aria-current={selectedBrand === b.slug ? "page" : undefined}
+              data-brand={b.slug}
+            >
+              {b.slug ? <i aria-hidden="true" /> : <BoardIcon name="grid" />}
+              {b.slug ? (
+                b.name
+              ) : (
+                <span>
+                  すべて<span className="rb-all-full">の事業</span>
+                </span>
+              )}
+            </Link>
+          ))}
+        </nav>
+        <Form action="/admin/requests" prefetch={false} role="search" className="rb-search">
+          {selectedBrand && <input type="hidden" name="brand" value={selectedBrand} />}
+          {state && <input type="hidden" name="status" value={state} />}
+          {ascending && <input type="hidden" name="order" value="asc" />}
+          <BoardIcon name="search" size={19} />
           <input
             key={term}
-            id="request-keyword"
+            aria-label="申請を検索"
             type="search"
             name="q"
             maxLength={80}
             defaultValue={term}
-            placeholder="管理番号・店舗名・担当者・入力者"
+            placeholder="管理番号・店舗・担当者・入力者"
           />
           <button type="submit">検索</button>
-          {term && <Link href={link("")}>解除</Link>}
-        </div>
-        <p>{term ? `「${term}」の検索結果` : "管理番号、店舗名、担当者などで過去の申請も検索できます。"}</p>
-      </form>
-
-      <nav
-        className="request-status-filter mt-4 flex flex-wrap gap-2 text-sm"
-        aria-label="ステータスで絞り込み"
-      >
-        <Link
-          href={requestListLink(term, undefined, selectedBrand)}
-          className={`rounded-full border px-3 py-1 transition-colors ${!statusFilter ? "border-blue-600 bg-blue-600 text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-100"}`}
-        >
-          すべて
-        </Link>
-        {REQUEST_STATUSES.map((s) => (
+        </Form>
+        <nav aria-label="ステータスで絞り込み" className="rb-stages">
           <Link
-            key={s}
-            href={link(term, s)}
-            className={`rounded-full border px-3 py-1 transition-colors ${statusFilter === s ? "border-blue-600 bg-blue-600 text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-100"}`}
+            prefetch={false}
+            aria-current={!state ? "page" : undefined}
+            href={requestListLink(term, undefined, selectedBrand, 1, ascending)}
           >
-            {STATUS_LABELS[s]}
+            すべて
           </Link>
-        ))}
-      </nav>
-
-      {error && (
-        <p className="mt-6 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-700">
-          申請一覧を取得できませんでした。再度読み込んでください。
+          {REQUEST_STATUSES.map((s) => (
+            <Link
+              key={s}
+              prefetch={false}
+              data-stage={s}
+              aria-current={state === s ? "page" : undefined}
+              href={requestListLink(term, s, selectedBrand, 1, ascending)}
+            >
+              <i aria-hidden="true" />
+              {filterLabels[s]}
+              {s === "pending" && !error && pending !== null && <b>{pending}</b>}
+            </Link>
+          ))}
+        </nav>
+        <Link
+          prefetch={false}
+          className="rb-sort"
+          title={ascending ? "管理番号の大きい順に変更" : "管理番号の小さい順に変更"}
+          href={requestListLink(term, state, selectedBrand, 1, !ascending)}
+        >
+          <BoardIcon name="sort" />
+          {!state && "承認待ち優先 ・ "}管理番号{ascending ? "の小さい順 ↑" : "の大きい順 ↓"}
+        </Link>
+      </section>
+      {term && (
+        <p className="rb-results">
+          「{term}」の検索結果　
+          <Link prefetch={false} href={requestListLink("", state, selectedBrand, 1, ascending)}>
+            検索を解除 ×
+          </Link>
         </p>
       )}
-
-      {/* 一覧(チェックボックス選択+一括削除つき) */}
-      {!error && (
-        <RequestsList key={link(term, statusFilter ?? undefined, selectedBrand, current)} rows={rows} />
+      {error ? (
+        <div role="alert" className="rb-alert">
+          申請一覧を取得できませんでした。<Link href={href(current)}>再読み込み</Link>
+        </div>
+      ) : rows.length ? (
+        <RequestsList key={href(current)} rows={rows} offset={offset} total={total} />
+      ) : (
+        <div className="rb-empty">
+          <BoardIcon name="search" size={28} />
+          <h2>該当する申請はありません</h2>
+          <Link prefetch={false} href="/admin/requests">
+            すべての申請を表示
+          </Link>
+        </div>
       )}
-      {(current > 1 || canNext) && (
-        <nav aria-label="ページ移動" className="mt-5 flex items-center justify-center gap-4 text-sm">
+      {!error && (current > 1 || offset + rows.length < total) && (
+        <nav aria-label="ページ移動" className="rb-pages">
           {current > 1 && (
-            <Link
-              href={link(term, statusFilter ?? undefined, selectedBrand, current - 1)}
-              className="rounded-xl border bg-white px-4 py-3 text-indigo-700"
-            >
+            <Link prefetch={false} href={href(current - 1)}>
               ← 前の100件
             </Link>
           )}
-          <span>{current} ページ</span>
-          {canNext && (
-            <Link
-              href={link(term, statusFilter ?? undefined, selectedBrand, current + 1)}
-              className="rounded-xl border bg-white px-4 py-3 text-indigo-700"
-            >
+          <span>
+            {current} / {Math.max(1, Math.ceil(total / pageSize))} ページ
+          </span>
+          {offset + rows.length < total && (
+            <Link prefetch={false} href={href(current + 1)}>
               次の100件 →
             </Link>
           )}

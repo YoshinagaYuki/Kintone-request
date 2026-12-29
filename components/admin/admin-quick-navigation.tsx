@@ -1,6 +1,7 @@
 'use client';
-import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
+import {AdminHeader} from './admin-header';
 import {usePathname} from 'next/navigation';
 import {quickNavigationIndex,quickPages,requestSearchHref} from '@/lib/admin-quick-navigation';
 import {useInventoryReturnHref,useLastInventoryReturnHref} from './inventory-view-memory';
@@ -15,12 +16,12 @@ export function AdminQuickNavigation({categories}:{categories:{code:string;name:
  const inventoryHref=useLastInventoryReturnHref();
  useEffect(()=>{try{const saved=JSON.parse(sessionStorage.getItem('admin:recent-pages')??'[]');const valid=Array.isArray(saved)?saved.filter((href:unknown)=>index.some(p=>p.href===href)).slice(0,4):[];const next=index.some(p=>p.href===path)?[path,...valid.filter(h=>h!==path)].slice(0,4):valid;setRecent(next);sessionStorage.setItem('admin:recent-pages',JSON.stringify(next));}catch{}dialog.current?.close();},[path,index]);
  useEffect(()=>{function shortcut(event:KeyboardEvent){if(path==='/admin/login'||event.isComposing)return;if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){if(dialog.current?.open){event.preventDefault();dialog.current.close();return;}if(document.querySelector('dialog[open],[aria-modal="true"]'))return;event.preventDefault();setQuery('');dialog.current?.showModal();input.current?.focus();}}document.addEventListener('keydown',shortcut);return()=>document.removeEventListener('keydown',shortcut);},[path]);
+ const open=useCallback(()=>{setQuery('');dialog.current?.showModal();input.current?.focus();},[]);
  if(path==='/admin/login')return null;
- const open=()=>{setQuery('');dialog.current?.showModal();input.current?.focus();};
  const matches=quickPages(query,index),pages=query.trim()?matches:[...recent.map(h=>index.find(p=>p.href===h)!).filter(Boolean),...index.filter(p=>!recent.includes(p.href))];
  const close=()=>dialog.current?.close();
  return <>
- <button type="button" onClick={open} className="admin-quick-launch" aria-label="画面を探す"><Icon kind="search"/><span>画面を探す</span><kbd>⌘ / Ctrl K</kbd></button>
+ <AdminHeader categories={categories} onSearch={open}/>
  <nav className="admin-bottom-nav" aria-label="よく使う画面"><Link href={inventoryHref} aria-current={path.includes('/inventory/')?'page':undefined}><Icon kind="inventory"/><span>在庫表</span></Link><Link href="/admin/requests" aria-current={path.startsWith('/admin/requests')?'page':undefined}><Icon kind="requests"/><span>申請</span></Link><button type="button" onClick={open}><Icon kind="search"/><span>探す</span></button><Link href="/admin/settings" aria-current={path==='/admin/settings'?'page':undefined}><Icon kind="settings"/><span>設定</span></Link></nav>
  <dialog ref={dialog} aria-labelledby={title} className="admin-command-dialog" onClick={e=>{if(e.target===e.currentTarget){const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close();}}} onKeyDown={e=>{if(e.isPropagationStopped()||e.nativeEvent.isComposing)return;const links=Array.from(e.currentTarget.querySelectorAll<HTMLAnchorElement>('[data-command-result]'));if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const index=links.indexOf(document.activeElement as HTMLAnchorElement);links[(index+(e.key==='ArrowDown'?1:links.length-1)+links.length)%links.length]?.focus();}else if(e.key==='Enter'&&e.target===input.current){e.preventDefault();links[0]?.click();}}}>
  <div className="admin-command-heading"><div><p>QUICK ACCESS</p><h2 id={title}>どこへ移動しますか？</h2></div><button type="button" onClick={close} aria-label="画面検索を閉じる">閉じる <kbd>Esc</kbd></button></div>
