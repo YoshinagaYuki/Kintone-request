@@ -117,7 +117,7 @@ export async function LocalRequestDetail({
           key={requestKey}
           requestKey={requestKey}
           edit={mode === "edit"}
-          data={{ booking: b, category: row.category, items, staff: staff?.data ?? [] }}
+          data={{ booking: b, brand:row.form_type_name, category: row.category, items, staff: staff?.data ?? [] }}
         />
       </main>
     );

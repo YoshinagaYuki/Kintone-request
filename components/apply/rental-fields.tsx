@@ -22,6 +22,8 @@ export function UsagePeriodFields({
   start,
   end,
   automatic,
+  deliveryRequired = true,
+  pickupRequired = true,
   onDate,
   readOnlyPeriod = false,
 }: {
@@ -29,6 +31,8 @@ export function UsagePeriodFields({
   start: string;
   end: string;
   automatic: boolean;
+  deliveryRequired?: boolean;
+  pickupRequired?: boolean;
   readOnlyPeriod?: boolean;
   onDate: (kind: "start" | "end", date: string) => void;
 }) {
@@ -56,8 +60,19 @@ export function UsagePeriodFields({
       </div>
       {automatic && (
         <p className="mt-3 rounded-xl bg-blue-50 p-3 text-xs leading-6 text-slate-600">
-          {SHIPPING_DATE_REQUEST_NOTE}
-          {start&&end&&start<=end&&<span className="apply-dates"><span>納品予定　{automaticShippingDay(start,-1)}</span><span>集荷予定　{automaticShippingDay(end,1)}</span></span>}
+          {deliveryRequired && pickupRequired
+            ? SHIPPING_DATE_REQUEST_NOTE
+            : deliveryRequired
+              ? "配送のみ手配します。納品日は利用開始日の前日です。"
+              : pickupRequired
+                ? "集荷のみ手配します。集荷日は利用最終日の翌日です。"
+                : "配送・集荷の手配はありません。利用期間のみで在庫を確保します。"}
+          {start && end && start <= end && (deliveryRequired || pickupRequired) && (
+            <span className="apply-dates">
+              {deliveryRequired && <span>納品予定　{automaticShippingDay(start, -1)}</span>}
+              {pickupRequired && <span>集荷予定　{automaticShippingDay(end, 1)}</span>}
+            </span>
+          )}
         </p>
       )}
     </section>
@@ -133,7 +148,14 @@ export function RentalShippingFields(p: Props) {
               {name}
               {!leg.required && "（不要）"}
             </h2>
-            {leg.required && !optional && <p className="apply-hint">{outbound?"商品をお届けする住所と、当日受け取る方の連絡先です。":"ご利用後に商品を引き取りに行く場所です。受け取り時と同じなら、下のチェックを入れてください。"}</p>}
+            {leg.required && !optional && (
+              <p className="apply-hint">
+                {outbound
+                  ? "商品をお届けする住所と、当日受け取る方の連絡先です。"
+                  : "ご利用後に商品を引き取りに行く場所です。"}
+                {sameOption && "受け取り時と同じなら、下のチェックを入れてください。"}
+              </p>
+            )}
             {leg.required && (
               <>
                 {optional && (

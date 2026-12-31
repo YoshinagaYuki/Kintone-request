@@ -1,3 +1,4 @@
+import {assertOmittedShipping,omittedShippingFromSource} from "./omitted-shipping";
 import {SHIPPING_DATE_FIELDS, recordDateSnapshot, assertTransferredDates} from "./request-dates";
 /**
  * 配送管理(App11)への転記(新規作成/更新)。
@@ -52,6 +53,14 @@ export async function upsertShippingRecord(
     record[to] = { value: Array.isArray(value) ? value.map(String) : String(value) };
   }
 
+  // App 49, and retries updating an existing App 11 row, must not leave a prior date or time.
+  const omitted = omittedShippingFromSource(sourceRecord);
+  for (const leg of omitted) {
+    record[leg.day]={value:""};
+    record[leg.time]={value:""};
+  }
+  const verifyTransfer = options.verifyDates || omitted.length>0;
+
   // 機器コード付与(既存JSと同じルール)
   applyDropdownCodeRule(record);
 
@@ -62,22 +71,23 @@ export async function upsertShippingRecord(
     ["$id"]
   );
 
-  if (options.verifyDates && existing.length > 1) throw new Error("配送管理に同じ管理番号が複数あります。日程を確認してください");
+  if (verifyTransfer && existing.length > 1) throw new Error("配送管理に同じ管理番号が複数あります。日程を確認してください");
   const verify = async (id:string) => {
     const saved = await getRecord(SHIPPING_APP_ID,id);
     if (String(saved.record[SHIPPING_MANAGEMENT_NO_FIELD]?.value ?? "") !== managementNo) throw new Error("配送管理の管理番号が一致しません");
-    assertTransferredDates(recordDateSnapshot(sourceRecord,SHIPPING_DATE_FIELDS), saved.record, "配送管理(App11)");
+    assertOmittedShipping(record,saved.record,SHIPPING_APP_ID);
+    if (options.verifyDates) assertTransferredDates(recordDateSnapshot(record,SHIPPING_DATE_FIELDS), saved.record, "配送管理(App11)");
   };
   if (existing.length > 0) {
     const recordId = String(existing[0].$id?.value ?? "");
     // 管理番号自体は検索キーのため更新対象から外す
     const { [SHIPPING_MANAGEMENT_NO_FIELD]: _omit, ...rest } = record;
     await updateRecord(SHIPPING_APP_ID, recordId, rest);
-    if(options.verifyDates)await verify(recordId);
+    if(verifyTransfer)await verify(recordId);
     return { created: false, recordId };
   }
 
   const { recordId } = await registerRecord(SHIPPING_APP_ID, record);
-  if(options.verifyDates)await verify(recordId);
+  if(verifyTransfer)await verify(recordId);
   return { created: true, recordId };
 }

@@ -1,3 +1,4 @@
+import {canChooseApplicationShipping} from "@/lib/inventory/application-shipping-access";
 import { ApplicationPage } from "@/components/apply/application-page";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -69,7 +70,7 @@ export default async function TezukuruApplyPage() {
 
   return (
     <ApplicationPage brand="てずくーる">
-      <ApplyForm
+      <ApplyForm allowShippingChoice={await canChooseApplicationShipping({formTypeId:formTypes[0].id})}
         formTypes={formTypes}
         rentalPlans={rentalPlans}
         productItems={productItems}

@@ -1,3 +1,4 @@
+import {canChooseApplicationShipping} from "@/lib/inventory/application-shipping-access";
 import { ApplicationPage } from "@/components/apply/application-page";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -25,7 +26,7 @@ export default async function AllmightApplyPage() {
 
   return (
     <ApplicationPage brand="オールマイト">
-      <AllmightApplyForm formTypeId={formType.id as string} productOptions={productOptions} />
+      <AllmightApplyForm allowShippingChoice={await canChooseApplicationShipping({formTypeId:formType.id})} formTypeId={formType.id as string} productOptions={productOptions} />
     </ApplicationPage>
   );
 }

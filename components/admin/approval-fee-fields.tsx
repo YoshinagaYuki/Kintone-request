@@ -8,12 +8,14 @@ export function ApprovalFeeFields({
   rental,
   onDelivery,
   onRental,
+  embedded = false,
   localOnly = false,
   material = false,
 }: {
   quote?: ReturnType<typeof approvalQuote>;
   resetDelivery?: () => void;
   resetRental?: () => void;
+  embedded?: boolean;
   localOnly?: boolean;
   material?: boolean;
   delivery: string;
@@ -23,7 +25,7 @@ export function ApprovalFeeFields({
 }) {
   return (
     <section className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
-      <h3 className="text-sm font-semibold text-slate-800">費用（円・税抜）</h3>
+      {!embedded && <h3 className="text-sm font-semibold text-slate-800">費用（円・税抜）</h3>}
       {quote && (
         <div className="mt-3 rounded-lg border border-indigo-100 bg-white px-3 py-2 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-indigo-900">
@@ -74,7 +76,7 @@ export function ApprovalFeeFields({
       )}
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="text-sm">
-          配送費
+          配送費{embedded && "（円・税抜）"}
           <input
             aria-label="配送費"
             type="number"
@@ -92,7 +94,7 @@ export function ApprovalFeeFields({
           </span>
         </label>
         <label className="text-sm">
-          機器代
+          機器代{embedded && "（円・税抜）"}
           <input
             aria-label="レンタル費用"
             type="number"

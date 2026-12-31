@@ -1,0 +1,332 @@
+/* Only the registration workflow expands the calendar's otherwise compact dialog. */
+.inventory-editor:has(.registration-sheet),
+.inventory-list-dialog:has(.registration-sheet) {
+  width: min(770px, calc(100vw - 32px));
+  max-width: 770px;
+  max-height: 94dvh;
+  box-shadow: 0 30px 100px #0a1c4145, 0 8px 25px #10255818;
+}
+.inventory-editor:has(.registration-sheet) .inventory-editor-header,
+.inventory-list-dialog:has(.registration-sheet) .inventory-list-header {
+  padding: 11px 22px;
+  background: #fff;
+}
+.inventory-editor-header .registration-title,
+.inventory-editor:has(.registration-sheet) .inventory-editor-header .calendar-editor-title {
+  display: none;
+}
+.inventory-editor:has(.registration-sheet) .inventory-editor-header .registration-title {
+  display: inline;
+}
+.inventory-editor-body:has(.registration-sheet),
+.inventory-list-body:has(.registration-sheet) {
+  background: #f2f6fc;
+  padding: 18px;
+  scrollbar-gutter: stable;
+  scroll-padding-top: 62px;
+}
+.registration-sheet {
+  --ink: #172c4a;
+  --muted: #506580;
+  --edge: #dce5f1;
+  --accent: #2459c4;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.registration-sheet > * + * {margin-block-start: 14px}
+.registration-sheet :where(legend,h2,h3,label,span,summary,button) {overflow-wrap: anywhere}
+.registration-sheet :is(section, fieldset, form, input, select, textarea, div) {min-width: 0}
+.registration-sheet :where(input,select,textarea) {max-width:100%}
+.registration-sheet :is(input:not([type=checkbox],[type=radio]),select,textarea),
+.shipment-options input:is([type=time],[type=date]) {
+  border: 1px solid #c9d6e7;
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 9px 12px;
+  color: #152e50;
+  font-size: 16px;
+  line-height: 1.45;
+  background-color: white;
+  box-shadow: 0 2px 4px #1c407107;
+  transition: border-color .15s, box-shadow .15s;
+}
+.registration-sheet :is(input[readonly],input:disabled,select:disabled) {background-color:#f2f5fa}
+.registration-sheet input:is([type=checkbox],[type=radio]):not(.sr-only) {
+  min-height:0; width:18px; height:18px;flex-shrink:0;accent-color:var(--accent);
+}
+.registration-sheet :is(input,textarea)::placeholder {color:#78889e}
+.registration-sheet :is(input,select,textarea):focus, .shipment-options input:not(.sr-only):focus-visible {
+  outline: none;
+  border-color: #507bea;
+  box-shadow: 0 0 0 3px #5985f228;
+}
+.registration-sheet :is(button,a,summary):focus-visible, .shipment-mode input:focus-visible + span {
+  outline: 3px solid #417ae7;
+  outline-offset: 2px;
+}
+.registration-sheet [tabindex="-1"]:focus {outline:none}
+.registration-sheet :is(button,summary,.shipment-title label,.shipment-mode label) {touch-action:manipulation}
+.registration-sheet .registration-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 19px 22px 20px;
+  color: white;
+  background: radial-gradient(ellipse at 98% 100%,#22799f50,transparent 65%),
+              linear-gradient(113deg,#112d55,#1b4780 60%,#2861b0);
+  border-radius: 17px;
+  box-shadow: 0 5px 14px #1c40711c;
+}
+.registration-hero::before {
+  content: "";
+  position: absolute;
+  z-index:-1;
+  inset: 0 0 0 56%;
+  background: radial-gradient(#fff3 .85px,transparent 1px) 0 0 / 14px 14px;
+  mask-image: linear-gradient(90deg,transparent,#000);
+}
+.registration-kicker,.registration-info,.registration-info > span,.registration-hero ul,.registration-hero li {
+  display:flex;flex-wrap:wrap; align-items:center;
+}
+.registration-kicker {gap:10px;color:#dcecff;font-size:12px;font-weight:600;letter-spacing:.03em}
+.registration-kicker span {color:#c3fff2;background:#12395d8c;border:1px solid #91ebd550;border-radius:6px;padding:2px 8px}
+.registration-sheet .registration-hero h3 {text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere;color:white;margin:10px 0 5px;line-height:1.45;font-size:clamp(19px,2.2vw,23px);font-weight:700;letter-spacing:.01em}
+.registration-hero > :not(svg) {max-width:calc(100% - 154px)}
+.registration-info {gap:4px 17px;font-size:13px;color:#f1f6ff;font-weight:500;font-variant-numeric:tabular-nums}
+.registration-info > span {gap:5px}
+.registration-info svg {color:#a5e0fa;flex-shrink:0;width:16px}
+.registration-hero ul {gap:6px;margin-top:13px}
+.registration-hero li {gap:10px;max-width:100%;background:#ffffff18;border:1px solid #ffffff36;padding:4px 5px 4px 11px;border-radius:8px;font-size:13px;font-weight:600;line-height:1.4}
+.registration-hero li b {background:#d5fcf2;color:#115665;border-radius:5px;font-size:12px;padding:2px 7px}
+.registration-art {position:absolute;right:6px;top:50%;transform:translateY(-50%);width:208px;z-index:-1;pointer-events:none}
+.registration-links {
+  display:flex;
+  align-items:stretch;
+  position:sticky;
+  top:-18px;
+  z-index:9;
+  padding:4px;
+  background:#fff;
+  border:1px solid var(--edge);
+  border-radius:13px;
+  box-shadow:0 3px 9px #183e7210;
+  margin-top:12px;
+}
+.registration-sheet .registration-links button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:1 1 auto;
+  gap:6px;
+  min-width:0;
+  min-height:40px;
+  color:#354e70;
+  background:transparent;
+  border:none;
+  font-size:13px;
+  font-weight:650;
+  padding:6px 4px;
+  border-radius:9px;
+  transition:background .15s,color .15s;
+}
+.registration-links button svg {color:#4e70a7; flex:none}
+.registration-sheet .registration-links button[aria-current] {background:#ebf2ff;color:#1b4ca7}
+.registration-sheet .registration-links button[aria-current] svg {color:#2359bf}
+.registration-sheet :is(#delivery-information,#pickup-information,#tracking-contact) {scroll-margin-top:0}
+.registration-links button:hover,.registration-links button:focus-visible {color:#1948b4;background:#edf3ff}
+.registration-logistics,.registration-billing,
+.registration-sheet .application-form > fieldset > section {
+  border:1px solid var(--edge);
+  border-radius:16px;
+  background:white;
+  padding:18px 20px;
+  box-shadow:0 2px 6px #17356206;
+}
+.registration-heading,.registration-heading h3 {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.registration-heading {justify-content:space-between; margin-bottom:14px}
+.registration-heading h3,
+.registration-sheet .application-form > fieldset > section > h2 {
+  color:var(--ink);
+  font-size:16px;
+  font-weight:700;
+  line-height:1.5;
+}
+.registration-heading svg {color:var(--accent);width:20px;height:20px}
+.registration-billing .registration-heading svg {color:#07826f}
+.registration-heading > span {font-size:12px;color:#116857;background:#eaf9f3;border-radius:8px;padding:4px 9px}
+.registration-heading b {font-size:16px;margin-left:7px;font-variant-numeric:tabular-nums}
+.shipment-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+.shipment-option {
+  --leg: #1d59b9;
+  --leg-soft: #f2f8ff;
+  --leg-edge: #c9dffa;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  padding:10px 13px 13px;
+  gap:6px;
+  border:1px solid var(--leg-edge);
+  border-radius:13px;
+  background:var(--leg-soft);
+  color:var(--leg);
+  transition:background-color .18s,border-color .18s;
+}
+.shipment-pickup {--leg:#6540b0;--leg-soft:#f7f5ff;--leg-edge:#ded4fa}
+.shipment-option[data-omitted=true] { --leg-soft:#f7f9fc;--leg-edge:#dfe6f1; }
+.shipment-title,.shipment-title > div,.shipment-options .shipment-title > label {
+  display:flex;align-items:center;gap:6px;
+}
+.shipment-title {justify-content:space-between}
+.shipment-title > div {font-weight:700;font-size:15px}
+.shipment-options .shipment-title label {
+  position:relative;
+  cursor:pointer;
+  background:#fff;
+  color:#3d526e;
+  font-size:12px;
+  font-weight:600;
+  line-height:1.4;
+  border:1px solid var(--leg-edge);
+  padding:7px 9px;
+  border-radius:8px;
+}
+.shipment-title label::after {content:"";position:absolute;inset:-5px -3px}
+.shipment-title label:has(input:checked) {background:#e3ebf6;color:#233c61;border-color:#b4c9e3}
+.shipment-options .shipment-option .shipment-title input[type=checkbox] {
+  position:relative;z-index:1;height:16px;min-height:0;width:16px;max-width:16px;margin:0;accent-color:var(--leg);cursor:pointer;
+}
+.shipment-options .shipment-day {
+  align-self:flex-start;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:36px;
+  padding:4px 0;
+  color:#1b3557;
+  font-size:16px;
+  font-weight:700;
+  letter-spacing:.01em;
+  font-variant-numeric:tabular-nums;
+}
+.shipment-day svg {color:var(--leg)}
+.shipment-options .shipment-day:hover {color:var(--leg);text-decoration:underline;text-underline-offset:4px}
+.shipment-mode {display:flex;gap:4px;background:#fff;border:1px solid var(--leg-edge);border-radius:10px;padding:3px}
+.shipment-mode label {flex:1;cursor:pointer;min-width:0;position:relative}
+.shipment-mode label span {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:36px;
+  font-weight:600;
+  color:#435675;
+  font-size:13px;
+  border-radius:7px;
+  text-align:center;
+  transition:background .15s;
+}
+.shipment-mode label:hover span {background:var(--leg-soft)}
+.shipment-mode label input:checked + span {background:var(--leg);color:white;box-shadow:0 2px 4px #203c6b18}
+.shipment-options .shipment-time,.shipment-help {display:block;padding-top:4px;font-size:13px;font-weight:600}
+.shipment-time span {font-size:11px;color:#b63136}
+.shipment-time input {display:block;margin-top:5px;width:100%}
+.shipment-omitted {flex:1;display:grid;place-content:center;text-align:center;gap:6px;min-height:79px;color:#42546f;font-size:13px}
+.shipment-omitted small {font-size:12px;color:#5b6e86}
+.registration-message {margin-top:12px;border-radius:11px;border:1px solid #eee1be;background:#fffbef}
+.registration-message summary {
+  cursor:pointer;
+  min-height:46px;
+  display:flex;
+  align-items:center;
+  gap:7px;
+  font-size:13px;
+  list-style:none;
+  color:#6a4312;
+  font-weight:650;
+  padding:9px 13px;
+}
+.registration-message summary::-webkit-details-marker {display:none}
+.registration-message summary::after {content:"";width:7px;height:7px;transform:rotate(45deg);border-right:1.5px solid;border-bottom:1.5px solid;margin:-4px 3px 0 8px}
+.registration-message[open] summary::after {transform:rotate(225deg);margin-top:4px}
+.registration-message summary span {font-size:11px;font-weight:500}
+.registration-message summary small {margin-left:auto;padding:3px 7px;color:#86400a;background:#fff0c9;border-radius:6px;font-size:11px}
+.registration-message > section {border:none;background:none;margin:0;padding:0 12px 12px}
+.registration-message > section > div:first-child {display:none}
+.registration-billing > section {padding:0;background:transparent;border:none}
+.registration-billing > section + section {padding-top:12px;border-top:1px solid #e2e9f1;margin-top:12px;border-radius:0}
+.registration-billing > section > label {min-height:36px;cursor:pointer}
+.registration-billing > section > .grid > label {font-weight:600;color:#304565}
+.registration-billing > section > .grid > label span {font-weight:400;color:#5b6f8a}
+.registration-sheet .application-form {margin-top:12px}
+.registration-sheet .application-form > fieldset > button:first-child {
+  padding:6px 12px;
+  border:1px solid #cad9ef;
+  border-radius:9px;
+  background:white;
+  font-weight:600;
+  color:#2b5297;
+}
+.registration-sheet .application-form > fieldset > button:first-child + p {margin-top:8px}
+main .registration-sheet:where(:not(.inventory-editor *, .inventory-list-dialog *)) .registration-links {top:64px}
+main .registration-sheet:where(:not(.inventory-editor *, .inventory-list-dialog *)) :is(.registration-logistics,.registration-billing,.application-form,section[id]){scroll-margin-top:136px}
+
+.registration-sheet .application-form > fieldset > * + * {margin-top:14px}
+.registration-sheet .application-form > fieldset > section > h2 {
+  display:flex;align-items:center;gap:8px;padding-bottom:12px;border-bottom:1px solid #e8edf5;margin-bottom:14px;
+}
+.registration-sheet .application-form > fieldset > section > h2::before {content:"";width:4px;height:17px;background:#5474c7;border-radius:3px}
+.registration-sheet #delivery-information > h2::before {background:#2176ca}
+.registration-sheet #pickup-information > h2::before {background:#7651ca}
+.registration-sheet .application-form button[type=submit] {
+  font-size:16px;
+  border-radius:12px;
+  min-height:54px;
+  font-weight:700;
+  background:#214fbc;
+  color:white;
+  box-shadow:0 4px 11px #1d4cb628;
+}
+.registration-sheet .application-form button[type=submit]:hover {background:#133e9f}
+.registration-sheet .application-form button[type=submit]:disabled {background:#7589a6}
+@media(max-width:700px) {
+  .inventory-editor-body:has(.registration-sheet),.inventory-list-body:has(.registration-sheet) {
+    padding:12px;
+    scrollbar-gutter:auto;
+  }
+  .inventory-editor:has(.registration-sheet) .inventory-editor-header,
+  .inventory-list-dialog:has(.registration-sheet) .inventory-list-header {padding:8px 14px}
+  .registration-links {top:-12px}
+  .registration-links button svg {display:none}
+  .registration-sheet .registration-links button {font-size:12px;line-height:1.35;padding-inline:3px}
+  .registration-sheet .registration-hero {padding:16px}
+  .registration-hero > :not(svg) {max-width:calc(100% - 84px)}
+  .registration-hero ul,.registration-hero .registration-info {max-width:100%}
+  .registration-art {width:111px;right:-3px;top:0;transform:none}
+  .registration-logistics,.registration-billing,.registration-sheet .application-form > fieldset > section {padding:14px}
+  .shipment-options {gap:9px}
+  .shipment-option {padding-inline:10px}
+  .registration-message summary {gap:5px;padding-inline:10px}
+  .registration-message summary::after {margin-left:2px}
+}
+@media(max-width:565px) {
+  .inventory-editor:has(.registration-sheet),.inventory-list-dialog:has(.registration-sheet) {width:100vw;max-width:100vw}
+  div.fixed:has(> .inventory-editor .registration-sheet) {padding:0}
+  .admin-shell .inventory-editor:has(.registration-sheet), .inventory-list-dialog:has(.registration-sheet) {border-radius:0;max-height:100dvh}
+  .registration-hero .registration-kicker {font-size:11px;gap:5px}
+  .registration-info {font-size:12px}
+  .registration-hero .registration-art path:first-child {display:none}
+  .registration-hero .registration-art {width:100px;right:0}
+  .shipment-options {grid-template-columns:1fr}
+  .registration-links {padding:2px}
+  .registration-sheet .registration-links button {font-size:clamp(10px,3vw,12px);padding-inline:2px}
+  .shipment-option {padding:8px 11px 11px;gap:5px}
+  .registration-message summary {font-size:12px}
+  .registration-message summary small {font-size:10px;padding:2px 5px}
+  .registration-message summary span {display:none}
+  .registration-heading {margin-bottom:10px}
+  .shipment-omitted {min-height:36px;gap:0}
+  .shipment-omitted small {display:none}
+}
+@media(prefers-reduced-motion:reduce) {
+  .registration-sheet *, .shipment-options * {transition:none!important;scroll-behavior:auto!important}
+}

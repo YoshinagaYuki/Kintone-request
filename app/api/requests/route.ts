@@ -1,3 +1,6 @@
+import {canChooseApplicationShipping} from "@/lib/inventory/application-shipping-access";
+import {readShippingRequirements} from "@/lib/inventory/shipment-requirements";
+import {confirmationShippingLabels,shippingChoiceData} from "@/lib/inventory/confirmation-shipping";
 import {BILLING_PREFERENCE,validateBillingPreference,billingPreferenceData} from '@/lib/billing-preference';
 import {ensureStaffReview} from '@/lib/staff-review/server';
 import {applyUsageShippingDates} from '@/lib/application-shipping';
@@ -54,6 +57,7 @@ async function POSTHandler(req: NextRequest) {
 
   let body: {
     form_type_id?: string;
+    shipping_requirements?: unknown;
     billing_parts?:unknown;
     raw_text?: string;
     rental_items?:unknown;
@@ -203,11 +207,26 @@ async function POSTHandler(req: NextRequest) {
   // FMT形式チェック + パース
   if(isTezukuru&&body.structured===true){try{const dates=eventShippingDates(body.event_start,body.event_end);effectiveRawText=rewriteInventoryFmt(effectiveRawText,{'配送日付':dates.delivery,'集荷日付':dates.pickup});}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'イベント実施日を確認してください']},{status:400});}}
   if(formType.kintone_app_id===10&&body.structured===true){try{effectiveRawText=applyUsageShippingDates(effectiveRawText,effectiveConfig);}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'利用期間を確認してください']},{status:400});}}
+  // Validate the original event span before the dispatch dates are removed.
+  let shippingChoice: ReturnType<typeof shippingChoiceData> | undefined;
+  if (body.shipping_requirements !== undefined) {
+    if (body.structured !== true || ![10,49].includes(Number(formType.kintone_app_id)) ||
+        !await canChooseApplicationShipping({formTypeId:form_type_id})) {
+      return NextResponse.json({errors:["手配を変更するには、この事業の管理者としてログインしてください。"]},{status:403});
+    }
+    try {
+      shippingChoice=shippingChoiceData(readShippingRequirements(body.shipping_requirements));
+    } catch {
+      return NextResponse.json({errors:["配送・集荷の要否を確認してください。"]},{status:400});
+    }
+    const omitted=new Set<string>(confirmationShippingLabels(shippingChoice));
+    effectiveConfig.required_labels=(effectiveConfig.required_labels??[]).filter(label=>!omitted.has(label));
+  }
   const result = parseFmt(effectiveRawText, effectiveConfig);
   if (!result.ok) {
     return NextResponse.json({ errors: result.errors }, { status: 400 });
   }
-  for(const key of Object.keys(result.data))if(key.startsWith('_monthly_'))delete result.data[key];
+  for(const key of Object.keys(result.data))if(key.startsWith('_monthly_')||key.startsWith('_inventory_'))delete result.data[key];
 
   // 商品・数量のサーバー側検証(クライアントと同一ルール)。
   // ・商品と数量はセット(片方だけはエラー)
@@ -266,6 +285,13 @@ async function POSTHandler(req: NextRequest) {
 
   if(isTezukuru&&body.rental_items!==undefined){const kits=await supabase.from('item_name_master').select('id,name,is_active').eq('category','tezukuru').eq('inventory_role','rental_kit').eq('is_active',true);if(kits.error)return NextResponse.json({errors:['レンタル品マスタを確認できません']},{status:503});try{const meta=rentalMetadata(validateRentalItems(body.rental_items,kits.data??[],false));await assertKitProducts(supabase,result.data,meta._inventory_rental_items.map(l=>l.item_id));if(meta._inventory_kit_names.length){const delivery=result.data['配送日付'],pickup=result.data['集荷日付'];if(!validDate(delivery)||!validDate(pickup)||addDays(delivery,1)>addDays(pickup,-1))throw Error('納品日と集荷日の間に利用日が1日以上ある日程を指定してください');Object.assign(result.data,{_inventory_usage_start:addDays(delivery,1),_inventory_usage_end:addDays(pickup,-1)});}Object.assign(result.data,meta);effectiveRawText=rewriteInventoryFmt(effectiveRawText,{'レンタル品一覧':meta['レンタル品一覧']});}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'レンタル品を確認してください']},{status:400});}}
 
+  if (shippingChoice) {
+    if (isTezukuru) Object.assign(result.data,{_inventory_usage_start:body.event_start,_inventory_usage_end:body.event_end});
+    const omitted=confirmationShippingLabels(shippingChoice);
+    for (const key of omitted) delete result.data[key];
+    effectiveRawText=rewriteInventoryFmt(effectiveRawText,Object.fromEntries(omitted.map(key=>[key,""])));
+    Object.assign(result.data,shippingChoice);
+  }
   if(body.billing_parts!==undefined){try{const p=result.data as Record<string,any>;Object.assign(p,billingPreferenceData([]));if(!Array.isArray(body.billing_parts))throw Error('請求の分割を確認してください');if(body.billing_parts.length){const start=p._inventory_usage_start||p['利用開始日']||(validDate(p['配送日付'])?addDays(p['配送日付'],1):'');const end=p._inventory_usage_end||p['利用最終日']||(validDate(p['集荷日付'])?addDays(p['集荷日付'],-1):'');Object.assign(p,billingPreferenceData(validateBillingPreference(body.billing_parts,start,end)));}}catch(e){return NextResponse.json({errors:[e instanceof Error?e.message:'請求の分割を確認してください']},{status:400});}}
   const { data: request, error: insertError } = await supabase
     .from("requests")

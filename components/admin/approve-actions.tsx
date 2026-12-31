@@ -5,7 +5,9 @@ import{ApprovalCorrectionPicker}from'./approval-correction-picker';
 import{approvalCorrections,correctionsSignature,type CorrectionHistory}from'@/lib/mail/approval-corrections';
 import {approvalQuote} from '@/lib/allmight/approval-quote';
 import {ApprovalFeeFields} from "./approval-fee-fields";
-import {approvalShippingDates} from '@/lib/inventory/approval-shipping-dates';
+import {ShippingChoices} from "../apply/shipping-choices";
+import {activeTransport,activeShippingDates,readShippingRequirements} from "@/lib/inventory/shipment-requirements";
+import {approvalShippingDates,shipmentCorrectionLabels} from '@/lib/inventory/approval-shipping-dates';
 import type{requestShipping}from'@/lib/inventory/request-shipping';
 
 import { useState } from "react";
@@ -103,6 +105,10 @@ export function ApproveActions({
   dspHandoverUnavailable?: boolean;
 }) {
   const[shippingDates,setShippingDates]=useState({delivery:shipping?.dates.delivery??'',pickup:shipping?.dates.pickup??''});
+  const originalRequirements=readShippingRequirements(undefined,shipping?.dates);
+  const [requirements,setRequirements]=useState(originalRequirements);
+  const choiceChanged=requirements.deliveryRequired!==originalRequirements.deliveryRequired || requirements.pickupRequired!==originalRequirements.pickupRequired;
+  const selectedDates={...activeShippingDates(shippingDates,requirements),...(choiceChanged?{requirements}:{})};
   const[company,setCompany]=useState(defaultCompanyName??'');
   const [manualDelivery,setDeliveryFee]=useState<string|undefined>(defaultDeliveryFee||undefined);
   const [manualRental,setRentalFee]=useState<string|undefined>(defaultRentalFee||undefined);
@@ -120,7 +126,7 @@ export function ApproveActions({
   );
 
   const quote=tariffs&&shipping&&status==='pending'
-    ?approvalQuote(contentSlots.length?contentSlots.map(s=>contents[s.label]??''):shipping.names,shipping.dates,transport,tariffs)
+    ?approvalQuote(contentSlots.length?contentSlots.map(s=>contents[s.label]??''):shipping.names,{...shipping.dates,...requirements},activeTransport(transport,requirements),tariffs)
     :undefined;
   const deliveryFee=manualDelivery??String(quote?.delivery??'');
   const rentalFee=manualRental??String(quote?.rental??'');
@@ -141,7 +147,7 @@ export function ApproveActions({
   /** DSP様共有事項(倉庫への引き継ぎ)。任意。改行保持。両事業共通 */
   const [dspNote, setDspNote] = useState(dspHandoverNoteDefault);
   const [excludedCorrections,setExcludedCorrections]=useState<string[]>([]);
-  const dateOverrides=shipping?{...(shipping.dates.deliveryRequired!==false?{'配送日付':shippingDates.delivery}:{}),...(shipping.dates.pickupRequired!==false?{'集荷日付':shippingDates.pickup}:{})}:{};
+  const dateOverrides=shipping?{...(shipping.dates.deliveryRequired!==false?{'配送日付':shippingDates.delivery}:{}),...(shipping.dates.pickupRequired!==false?{'集荷日付':shippingDates.pickup}:{}),...shipmentCorrectionLabels(originalRequirements,requirements)}:{};
   const correctionRows=approvalCorrections(correctionData,correctionHistories,{...dateOverrides,...contents,'配送費':deliveryFee,...(defaultCompanyName!==undefined?{'企業名':company}:{}),...(staffName?{'担当者':staffName}:{})});
   const correctionKeys=correctionRows.filter(r=>!excludedCorrections.includes(r.key)).map(r=>r.key);
   /** textarea の高さを内容に合わせて自動拡張(2行分から拡張) */
@@ -161,7 +167,7 @@ export function ApproveActions({
       const res = await fetch(`/api/admin/requests/${requestId}/${action}`, {
         method: "POST",
         headers: payload ? { "Content-Type": "application/json" } : undefined,
-        body: payload ? JSON.stringify({...payload,...(action==='approve'?{correction_keys:correctionKeys,corrections_signature:correctionsSignature(correctionRows),delivery_fee:deliveryFee,rental_fee:rentalFee,...(defaultCompanyName!==undefined?{company_name:company}:{})}:{}),...(shipping?{transport,...(action==='approve'?{shipping_dates:shippingDates}: {})}: {})}) : undefined,
+        body: payload ? JSON.stringify({...payload,...(action==='approve'?{correction_keys:correctionKeys,corrections_signature:correctionsSignature(correctionRows),delivery_fee:deliveryFee,rental_fee:rentalFee,...(defaultCompanyName!==undefined?{company_name:company}:{})}:{}),...(shipping?{transport:action==='approve'?activeTransport(transport,requirements):transport,...(action==='approve'?{shipping_dates:selectedDates}: {})}: {})}) : undefined,
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
@@ -187,7 +193,7 @@ export function ApproveActions({
 
   function handleApprove() {
     if (submitting || done) return; // 二重登録防止
-    if(shipping){try{approvalShippingDates(correctionData,shippingDates,usesRentalPlan?49:10,shipping.dates.pickupRequired===false,shipping.dates.deliveryRequired===false?'parent':null);}catch(e){setError(e instanceof Error?e.message:'配送・集荷日を確認してください');return;}}
+    if(shipping){try{approvalShippingDates(correctionData,selectedDates,usesRentalPlan?49:10,shipping.dates.pickupRequired===false,shipping.dates.deliveryRequired===false?'parent':null);}catch(e){setError(e instanceof Error?e.message:'配送・集荷日を確認してください');return;}}
 
     // コンテンツは正式名称が確定するまで登録させない
     if (unselectedContents.length > 0) {
@@ -262,7 +268,11 @@ export function ApproveActions({
         resetDelivery={manualDelivery!==undefined?()=>setDeliveryFee(undefined):undefined}
         resetRental={manualRental!==undefined?()=>setRentalFee(undefined):undefined}
         material={!!usesRentalPlan} delivery={deliveryFee} rental={rentalFee} onDelivery={setDeliveryFee} onRental={setRentalFee}/></>}
-      {shipping&&status==='pending'&&<section className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4"><h3 className="text-sm font-semibold">承認する配送・集荷日</h3><p className="mt-2 text-xs text-slate-600">利用期間：{shipping.dates.start} 〜 {shipping.dates.end}。社内で日程を調整してから承認できます。</p><div className="mt-3 grid gap-3 sm:grid-cols-2">{(['delivery','pickup']as const).map(kind=>shipping.dates[`${kind}Required`]!==false?<label key={kind} className="text-sm">{kind==='delivery'?'配送日':'集荷日'}<input aria-label={`承認する${kind==='delivery'?'配送日':'集荷日'}`} type="date" min={kind==='pickup'?shipping.dates.end:'2000-01-01'} max={kind==='delivery'?shipping.dates.start:'2100-12-31'} value={shippingDates[kind]} disabled={submitting||done} onChange={e=>setShippingDates(p=>({...p,[kind]:e.target.value}))} className="mt-2 block min-h-11 w-full rounded-lg border bg-white px-3"/></label>:<p key={kind} className="text-sm text-slate-500">{kind==='delivery'?'配送':'集荷'}は手配不要です</p>)}</div><p className="mt-2 text-xs text-slate-500">変更した日程は、承認時に申請内容・在庫表・kintoneへ反映します。</p></section>}
+      {shipping&&status==='pending'&&<section className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4"><h3 className="text-sm font-semibold">承認する配送・集荷日</h3><p className="mt-2 text-xs text-slate-600">利用期間：{shipping.dates.start} 〜 {shipping.dates.end}。手配がいらない方にチェックを入れてください。</p>
+        <fieldset className="mt-3" disabled={submitting||done}>
+          <ShippingChoices value={requirements} onChange={setRequirements} locked={{deliveryRequired:!originalRequirements.deliveryRequired,pickupRequired:!originalRequirements.pickupRequired}}/>
+        </fieldset>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">{(['delivery','pickup']as const).map(kind=>requirements[`${kind}Required`]!==false?<label key={kind} className="text-sm">{kind==='delivery'?'配送日':'集荷日'}<input aria-label={`承認する${kind==='delivery'?'配送日':'集荷日'}`} type="date" min={kind==='pickup'?shipping.dates.end:'2000-01-01'} max={kind==='delivery'?shipping.dates.start:'2100-12-31'} value={shippingDates[kind]} disabled={submitting||done} onChange={e=>setShippingDates(p=>({...p,[kind]:e.target.value}))} className="mt-2 block min-h-11 w-full rounded-lg border bg-white px-3"/></label>:<p key={kind} className="text-sm text-slate-500">{kind==='delivery'?'配送':'集荷'}は手配不要です</p>)}</div><p className="mt-2 text-xs text-slate-500">変更した日程は、承認時に申請内容・在庫表・kintoneへ反映します。</p></section>}
       {error && (
         <div className="mb-3 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-700">
           {error}

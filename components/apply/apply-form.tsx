@@ -1,4 +1,6 @@
 "use client";
+import { AdminShippingChoices } from "./shipping-choices";
+import { bothRequired } from "@/lib/inventory/shipment-requirements";
 import {salesLabel,salesMonth} from "@/lib/sales-month";
 import { phoneInputValue } from "@/components/apply/phone-input";
 import { applicantMode } from "@/lib/inventory/applicant-mode";
@@ -23,7 +25,8 @@ import{parseApplicantRecipients}from'@/lib/email-recipients';
 
 import{RentalItemFields,type RentalDraft}from'./rental-item-fields';
 import{validateRentalItems}from'@/lib/inventory/rental-items';
-import { useMemo, useState, useId } from "react";
+import { useMemo, useState, useId, useEffect } from "react";
+import type { RegistrationSummary } from "../admin/confirmation-overview";
 import { useRouter, usePathname } from "next/navigation";
 import {
   type RentalPlan,
@@ -138,7 +141,7 @@ export function ApplyForm({
   requestId,
   draftKey, draftBaseline, onDraftDiscard,
   initialValues,
-  baseUpdatedAt,inventory,rentalItemsOptions,shippingRequirements,
+  baseUpdatedAt,inventory,rentalItemsOptions,allowShippingChoice=false,shippingRequirements,
 }: {
   formTypes: ApplyFormType[];
   rentalPlans: RentalPlan[];
@@ -160,14 +163,16 @@ export function ApplyForm({
   draftBaseline?: string;
   onDraftDiscard?:()=>void;
   rentalItemsOptions?:(KitProductRule&{name:string})[];
+  allowShippingChoice?:boolean;
   shippingRequirements?:{deliveryRequired:boolean;pickupRequired:boolean};
-  inventory?:{staff:{id:string;name:string}[];deliveryRequired:boolean;pickupRequired:boolean;onBack:()=>void;onSubmit:(payload:Record<string,unknown>)=>Promise<void>};
+  inventory?:{staff:{id:string;name:string}[];deliveryRequired:boolean;pickupRequired:boolean;onSummaryChange?:(value:RegistrationSummary)=>void;onBack:()=>void;onSubmit:(payload:Record<string,unknown>)=>Promise<void>};
 }) {
   const router = useRouter();
   const pathname=usePathname();
   const iv = initialValues ?? {};
-  const deliveryRequired=inventory?.deliveryRequired??shippingRequirements?.deliveryRequired??true;
-  const pickupRequired=inventory?.pickupRequired??shippingRequirements?.pickupRequired??true;
+  const [requestedShipping,setRequestedShipping]=useState(bothRequired);
+  const adminChoice=!!allowShippingChoice&&!inventory&&mode==="create";
+  const {deliveryRequired,pickupRequired}=inventory??shippingRequirements??(adminChoice?requestedShipping:bothRequired);
   const optionalShippingDetails=!!inventory || mode === "edit";
   const { operator, omitApplicantContact } = applicantMode(iv, !!inventory, mode === "edit");
   const[rentalItems,setRentalItems]=useState<RentalDraft[]>(iv.rentalItems??[]);
@@ -207,14 +212,14 @@ export function ApplyForm({
   );
 
   // 配送
-  const [manualDeliveryDate, setDeliveryDate] = useState(iv.deliveryDate ?? "");
+  const [manualDeliveryDate, setDeliveryDate] = useState(() => iv.deliveryDate || (inventory && !deliveryRequired ? automaticShippingDay(iv.usageStart ?? "", -1) : ""));
   const [deliveryPostal, setDeliveryPostal] = useState(iv.deliveryPostal ?? "");
   const [deliveryAddress, setDeliveryAddress] = useState(iv.deliveryAddress ?? "");
   const [deliveryReceiver, setDeliveryReceiver] = useState(iv.deliveryReceiver ?? "");
   const [deliveryContact, setDeliveryContact] = useState(iv.deliveryContact ?? "");
 
   // 集荷
-  const [manualPickupDate, setPickupDate] = useState(iv.pickupDate ?? "");
+  const [manualPickupDate, setPickupDate] = useState(() => iv.pickupDate || (inventory && !pickupRequired ? automaticShippingDay(iv.usageEnd ?? "", 1) : ""));
   const [pickupPostal, setPickupPostal] = useState(iv.pickupPostal ?? "");
   const [pickupAddress, setPickupAddress] = useState(iv.pickupAddress ?? "");
   const [pickupHandover, setPickupHandover] = useState(iv.pickupHandover ?? "");
@@ -254,10 +259,24 @@ export function ApplyForm({
 
   // 集荷の実効値(「配送情報と同じ」時は配送の値を使用。個別入力値 pickup* は保持し、
   // チェック解除で元の入力が消えない)。日付は対象外(独立入力)。
-  const effPickupPostal = sameAsDelivery ? deliveryPostal : pickupPostal;
-  const effPickupAddress = sameAsDelivery ? deliveryAddress : pickupAddress;
-  const effPickupHandover = sameAsDelivery ? deliveryReceiver : pickupHandover;
-  const effPickupContact = sameAsDelivery ? deliveryContact : pickupContact;
+  const onSummaryChange = inventory?.onSummaryChange;
+  useEffect(() => {
+    onSummaryChange?.({store:boothName, staff:companyStaffName, start:eventStart, end:eventEnd, delivery:deliveryDate, pickup:pickupDate});
+  }, [onSummaryChange, boothName, companyStaffName, eventStart, eventEnd, deliveryDate, pickupDate]);
+
+  // If the delivery leg is removed, its shared pickup address becomes separately editable.
+  useEffect(() => {
+    if (deliveryRequired || !sameAsDelivery) return;
+    setPickupPostal(deliveryPostal);
+    setPickupAddress(deliveryAddress);
+    setPickupHandover(deliveryReceiver);
+    setPickupContact(deliveryContact);
+    setSameAsDelivery(false);
+  }, [deliveryRequired, sameAsDelivery, deliveryPostal, deliveryAddress, deliveryReceiver, deliveryContact]);
+  const effPickupPostal = deliveryRequired && sameAsDelivery ? deliveryPostal : pickupPostal;
+  const effPickupAddress = deliveryRequired && sameAsDelivery ? deliveryAddress : pickupAddress;
+  const effPickupHandover = deliveryRequired && sameAsDelivery ? deliveryReceiver : pickupHandover;
+  const effPickupContact = deliveryRequired && sameAsDelivery ? deliveryContact : pickupContact;
 
   const optionsBySlot = useMemo(() => {
     const selectedKits = rentalItems.map(line => line.item_id);
@@ -385,16 +404,16 @@ export function ApplyForm({
       shippingFee:mode==='edit'?shippingFee:'',
       products,
       deliveryDate,
-      deliveryPostal,
-      deliveryAddress,
-      deliveryReceiver,
-      deliveryContact,
+      deliveryPostal: deliveryRequired ? deliveryPostal : "",
+      deliveryAddress: deliveryRequired ? deliveryAddress : "",
+      deliveryReceiver: deliveryRequired ? deliveryReceiver : "",
+      deliveryContact: deliveryRequired ? deliveryContact : "",
       pickupDate,
       // 集荷は実効値(「配送情報と同じ」時はコピー後の実際の値をFMTへ含める)
-      pickupPostal: effPickupPostal,
-      pickupAddress: effPickupAddress,
-      pickupHandover: effPickupHandover,
-      pickupContact: effPickupContact,
+      pickupPostal: pickupRequired ? effPickupPostal : "",
+      pickupAddress: pickupRequired ? effPickupAddress : "",
+      pickupHandover: pickupRequired ? effPickupHandover : "",
+      pickupContact: pickupRequired ? effPickupContact : "",
       slipTo,
       slipCc,
       emergencyName,
@@ -415,6 +434,7 @@ export function ApplyForm({
       form_type_id: selected.id,
       raw_text: rawText,
       structured: true,
+      ...(adminChoice&&(!deliveryRequired||!pickupRequired)?{shipping_requirements:requestedShipping}:{}),
       ...(isTezukuru?{event_start:eventStart,event_end:eventEnd,...(mode==="edit"?{separate_shipping_dates:true}:{})}:{}),
       applicant_name: (operator || applicantName).trim(),
       skip_applicant_contact: omitApplicantContact,
@@ -509,7 +529,7 @@ export function ApplyForm({
   const req = <span className="text-red-600">*</span>;
   const filledProductCount = validProducts(products).length;
 
-  const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,applicantCc,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,applicantCc:setApplicantCc,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
+  const draft=useFormDraft(draftKey??`application:apply-form:${pathname}:${requestId??(formTypes.map(f=>f.id).join(","))}`,{requestedShipping,approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,rentalItems,selectedId,applicantName,applicantPhone,applicantEmail,applicantCc,companyStaffName,rentalStatus,rentalPlanId,agencyName,boothName,billingMonth,shippingFee,products,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupHandover,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,snsPromotion,customerRequests,eventStart,eventEnd},{requestedShipping:setRequestedShipping,approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,rentalItems:setRentalItems,selectedId:setSelectedId,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,applicantCc:setApplicantCc,companyStaffName:setCompanyStaffName,rentalStatus:setRentalStatus,rentalPlanId:setRentalPlanId,agencyName:setAgencyName,boothName:setBoothName,billingMonth:setBillingMonth,shippingFee:setShippingFee,products:setProducts,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupHandover:setPickupHandover,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,snsPromotion:setSnsPromotion,customerRequests:setCustomerRequests,eventStart:setEventStart,eventEnd:setEventEnd},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
     <form onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/>
@@ -534,10 +554,10 @@ export function ApplyForm({
         "当日受領者氏名": fieldId("deliveryReceiver"),
         "配送連絡先": fieldId("deliveryContact"),
         "集荷日付": fieldId("pickupDate"),
-        "集荷郵便番号": fieldId(sameAsDelivery ? "deliveryPostal" : "effPickupPostal"),
-        "集荷住所": fieldId(sameAsDelivery ? "deliveryAddress" : "effPickupAddress"),
-        "当日引渡者氏名": fieldId(sameAsDelivery ? "deliveryReceiver" : "effPickupHandover"),
-        "集荷連絡先": fieldId(sameAsDelivery ? "deliveryContact" : "effPickupContact"),
+        "集荷郵便番号": fieldId(deliveryRequired && sameAsDelivery ? "deliveryPostal" : "effPickupPostal"),
+        "集荷住所": fieldId(deliveryRequired && sameAsDelivery ? "deliveryAddress" : "effPickupAddress"),
+        "当日引渡者氏名": fieldId(deliveryRequired && sameAsDelivery ? "deliveryReceiver" : "effPickupHandover"),
+        "集荷連絡先": fieldId(deliveryRequired && sameAsDelivery ? "deliveryContact" : "effPickupContact"),
         "要望・連絡事項": fieldId("customerRequests"),
         "イベントブース": fieldId("boothName"),
         "レンタルプラン": fieldId("rentalPlanId"),
@@ -628,8 +648,8 @@ export function ApplyForm({
               </div>
               </>}
               <div>
-                <label htmlFor={fieldId("companyStaffName")} className={labelClass}>弊社担当者氏名 {req}</label>
-                {inventory?<StaffNameField label="弊社担当者氏名" value={companyStaffName} external={externalStaff} onExternalChange={setExternalStaff} onChange={setCompanyStaffName} options={inventory.staff.map(s=>s.name)}/>:<input
+                {!inventory&&<label htmlFor={fieldId("companyStaffName")} className={labelClass}>弊社担当者氏名 {req}</label>}
+                {inventory?<StaffNameField inputId={fieldId("companyStaffName")} label="案件担当者" value={companyStaffName} external={externalStaff} onExternalChange={setExternalStaff} onChange={setCompanyStaffName} options={inventory.staff.map(s=>s.name)}/>:<input
                   type="text"
                   id={fieldId("companyStaffName")} value={companyStaffName}
                   onChange={(e) => setCompanyStaffName(e.target.value)}
@@ -637,9 +657,9 @@ export function ApplyForm({
                   placeholder="例：吉永、田中、山田太郎"
                   className={inputClass}
                 />}
-                <p className="mt-1 text-xs text-gray-500">
+                {!inventory&&<p className="mt-1 text-xs text-gray-500">
                   ご案内したユニティの担当者名を入力してください。お客様ご自身の名前とは別です。
-                </p>
+                </p>}
               </div>
             </div>
           </section>
@@ -673,7 +693,7 @@ export function ApplyForm({
             </div>
           </section>
 
-          {isTezukuru&&<UsagePeriodFields fieldId={fieldId} start={eventStart} end={eventEnd} onDate={changeUsageDate} automatic={lockEventDates}/>}
+          {isTezukuru&&<UsagePeriodFields deliveryRequired={deliveryRequired} pickupRequired={pickupRequired} fieldId={fieldId} start={eventStart} end={eventEnd} onDate={changeUsageDate} automatic={lockEventDates}/>}
 <BillingPreferenceFields allowSplit={!inventory} start={(isTezukuru?eventStart:(validDate(deliveryDate)?addDays(deliveryDate,1):''))} end={(isTezukuru?eventEnd:(validDate(pickupDate)?addDays(pickupDate,-1):''))} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
           {usesRentalPlan&&effectiveRentalStatus==='new_rental'&&<section className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm"><label htmlFor={fieldId("rentalPlanId")} className={labelClass}>レンタルプラン {req}</label><select id={fieldId("rentalPlanId")} value={rentalPlanId} onChange={e=>setRentalPlanId(e.target.value)} className={inputClass}><option value="">選択してください</option>{rentalPlans.filter(p=>p.is_active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><p className="mt-1 text-xs text-gray-500">本登録する案件のレンタルプランを選択してください。</p></section>}
           <RentalProducts anchor={mode==="create"&&!inventory}
@@ -739,7 +759,8 @@ export function ApplyForm({
             )}
           </RentalProducts>
 
-          <RentalShippingFields fieldId={fieldId} locked={lockEventDates} optional={optionalShippingDetails}
+          {adminChoice&&<AdminShippingChoices value={requestedShipping} onChange={setRequestedShipping}/>}
+      <RentalShippingFields fieldId={fieldId} locked={lockEventDates} optional={optionalShippingDetails}
         same={sameAsDelivery} onSame={setSameAsDelivery} pickupNameId="effPickupHandover"
         delivery={{required:deliveryRequired,date:[deliveryDate,v=>changeShippingDate("delivery",v)],postal:[deliveryPostal,setDeliveryPostal],
           address:[deliveryAddress,setDeliveryAddress],name:[deliveryReceiver,setDeliveryReceiver],contact:[deliveryContact,setDeliveryContact]}}

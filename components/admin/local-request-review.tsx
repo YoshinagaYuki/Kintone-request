@@ -4,6 +4,7 @@ import { LocalConfirmationForm } from "./local-confirmation-form";
 import type { LocalBooking } from "@/lib/inventory/custom-category";
 type Data = {
   booking: LocalBooking;
+  brand?: string;
   category: string;
   items: { id: string; name: string }[];
   staff: { id: string; name: string }[];

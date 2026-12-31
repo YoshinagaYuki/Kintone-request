@@ -1,5 +1,6 @@
 import { salesLabel, salesMonth } from "../sales-month";
-import { parseTransport } from "./shipping-policy";
+import { readShippingRequirements, activeTransport, parseActiveTransport } from "./shipment-requirements";
+import {omitDisabledConfirmationShipping} from "./confirmation-shipping";
 import { parseFmt } from "../parser/fmt-parser";
 import { ALLMIGHT_FMT_LABELS as L, equipmentLabel } from "../allmight-fmt";
 import { bookingLines, type LocalEquipmentLine } from "./local-equipment";
@@ -58,7 +59,14 @@ export function adaptLocalSharedForm(
   if (typeof payload.raw_text !== "string") throw Error("申請内容を確認してください");
   const result = parseFmt(payload.raw_text);
   if (!result.ok) throw Error(result.errors.join(" / "));
-  const p = result.data;
+  const requirements = readShippingRequirements(payload.shipping_requirements, {
+    deliveryRequired: existing?.delivery_date !== null, pickupRequired: existing?.pickup_date !== null,
+  });
+  const p = omitDisabledConfirmationShipping(result.data, requirements.deliveryRequired, requirements.pickupRequired);
+  if (payload.shipping_requirements !== undefined) {
+    if (requirements.deliveryRequired && !p[L.deliveryDate]) throw Error("納品日を入力してください");
+    if (requirements.pickupRequired && !p[L.pickupDate]) throw Error("集荷日を入力してください");
+  }
   const names = Array.from({ length: 5 }, (_, i) => p[equipmentLabel(i + 1)]).filter(Boolean);
   if (!names.length) throw Error("機器商品を選択してください");
   const previous = existing ? bookingLines(existing) : [],
@@ -93,11 +101,11 @@ export function adaptLocalSharedForm(
     end = p[L.usageEnd];
   const ym = salesMonth(p[L.billingMonth],start);
   if (!ym) throw Error("請求対象年月を選択してください");
-  const transport = {
+  const transport = activeTransport({
     address: "",
     ...existing?.transport,
-    ...parseTransport(payload.transport ?? existing?.transport),
-  };
+    ...parseActiveTransport(payload.transport ?? existing?.transport, requirements),
+  }, requirements);
   if (
     existing &&
     existing.booking_status !== "registered" &&
@@ -148,12 +156,12 @@ export function adaptLocalSharedForm(
     store_name: p[L.eventBoothName] ?? p[L.eventBooth] ?? "",
     start_date: start,
     end_date: end,
-    delivery_date: existing?.delivery_date === null ? null : p[L.deliveryDate] || null,
-    pickup_date: existing?.pickup_date === null ? null : p[L.pickupDate] || null,
-    occupied_from: existing?.occupied_from
+    delivery_date: p[L.deliveryDate] || null,
+    pickup_date: p[L.pickupDate] || null,
+    occupied_from: !requirements.deliveryRequired && existing?.delivery_date ? start : existing?.occupied_from
       ? [existing.occupied_from, start, p[L.deliveryDate]].filter(Boolean).sort()[0]
       : null,
-    occupied_to: existing?.occupied_to
+    occupied_to: !requirements.pickupRequired && existing?.pickup_date ? end : existing?.occupied_to
       ? [existing.occupied_to, end, p[L.pickupDate]].filter(Boolean).sort().at(-1)
       : null,
     billing_month: ym,

@@ -1,9 +1,10 @@
+import {readShippingRequirements,activeTransport,parseActiveTransport} from '@/lib/inventory/shipment-requirements';
+import {rewriteInventoryFmt} from '@/lib/inventory/request-change';
 import {salesLabel,salesMonth} from "@/lib/sales-month";
 import {inventoryApplicant} from "@/lib/inventory/applicant-mode";
 import { adminModel, adminRecord } from '@/lib/inventory/admin-reservation';
 import {reviewedEventPeriod} from "@/lib/tezukuru-application";
-import {parseTransport} from '@/lib/inventory/shipping-policy';
-import {SHIPPING_DETAIL_LABELS,omitDisabledConfirmationShipping} from '@/lib/inventory/confirmation-shipping';
+import {SHIPPING_DETAIL_LABELS,confirmationShippingLabels,shippingChoiceData} from '@/lib/inventory/confirmation-shipping';
 import {manualEditConflicts} from '@/lib/inventory/manual-assignment';
 import {withoutMonthlyMetadata} from '@/lib/inventory/monthly-billing';
 import {after} from 'next/server';
@@ -57,9 +58,11 @@ async function handler(req:NextRequest){const a=await inventoryAccess();if('erro
  input.applicant_name=inventoryApplicant(a.admin).operatorName;
  Object.assign(input,confirmationApplicant(input));
  if(input.customer_requests!=null&&(typeof input.customer_requests!=='string'||input.customer_requests.length>2000))throw Error('要望・連絡事項は2000文字までです');
- const deliveryRequired=b.deliveryRequired!==false,pickupRequired=b.pickupRequired!==false;
- const disabledShipping=[...(!deliveryRequired?[L.deliveryDate,L.deliveryPostal,L.deliveryAddress,L.deliveryReceiver,L.deliveryContact]:[]),...(!pickupRequired?[L.pickupDate,L.pickupPostal,L.pickupAddress,L.pickupHandover,L.pickupContact]:[])];const shipping=[...SHIPPING_DETAIL_LABELS,...disabledShipping];
- let rawText=input.raw_text;
+ const requirements=readShippingRequirements(input.shipping_requirements,b);
+ const {deliveryRequired,pickupRequired}=requirements;
+ const disabledShipping=confirmationShippingLabels(shippingChoiceData(requirements));
+ const shipping=[...SHIPPING_DETAIL_LABELS,...disabledShipping];
+ let rawText=disabledShipping.length?rewriteInventoryFmt(input.raw_text,Object.fromEntries(disabledShipping.map(k=>[k,'']))):input.raw_text;
  if(tezu){if(!['paid','free'].includes(input.billing_type))throw Error('料金区分を選択してください');const plan=await db.from('rental_plans').select('id,name').eq('id',input.rental_plan_id).eq('is_active',true).maybeSingle();if(!plan.data)throw Error('レンタルプランを選択してください');rawText=`レンタルプラン：${plan.data.name}\n${rawText}`;input.rental_status='new_rental';}
  const parsed=parseFmt(rawText,{...f.parser_config,required_labels:(f.parser_config?.required_labels??[]).filter((v:string)=>!shipping.includes(v as any))});if(!parsed.ok)throw Error(parsed.errors.join(' '));const data:Record<string,unknown>={...withoutMonthlyMetadata(parsed.data),_inventory_optional_shipping_details:true,_inventory_skip_applicant_contact:input.skip_applicant_contact===true};
  if(tezu){const min=await getMinimumOrderQuantity(db),products=await db.from('item_name_master').select('name,excluded_slots').eq('category','tezukuru').is('inventory_role',null).eq('is_active',true);let count=0;for(let i=1;i<=10;i++){const name=data[`コンテンツ${i}`],qty=data[`数量${i}`];if(!name&&!qty)continue;const item=products.data?.find(p=>p.name===name);if(!item||!/^\d+$/.test(String(qty))||Number(qty)<min||(item.excluded_slots??[]).includes(i))throw Error('教材の商品・数量・入力位置を確認してください');count++;}if(!count)throw Error('教材を入力してください');}
@@ -67,7 +70,7 @@ async function handler(req:NextRequest){const a=await inventoryAccess();if('erro
  for(const key of[L.agencyName,tezu?L.eventBoothName:L.eventBooth,L.billingMonth,...(deliveryRequired?[L.deliveryDate]:[]),...(pickupRequired?[L.pickupDate]:[])])if(typeof data[key]!=='string'||!String(data[key]).trim())throw Error(`${key}を入力してください`);
  if(!salesMonth(data[L.billingMonth],b.start))throw Error('請求対象月を選択してください');
  const names=p.records.map(r=>model.items.find(i=>i.id===r.itemId)!.name);if(tezu){const kitLines:any[]=[];for(const r of p.records){const line=kitLines.find(l=>l.item_id===r.itemId);if(line)line.quantity++;else kitLines.push({item_id:r.itemId,name:model.items.find(i=>i.id===r.itemId)!.name,quantity:1});}Object.assign(data,rentalMetadata(kitLines));}else for(let i=1;i<=5;i++)if(String(data[equipmentLabel(i)]??'')!==(names[i-1]??''))throw Error('商品は仮押さえの編集画面で変更してから本登録してください');
- for(const key of Object.keys(data))if(!(key in omitDisabledConfirmationShipping(data,deliveryRequired,pickupRequired)))delete data[key];
+ for(const key of disabledShipping)delete data[key];
  const period=tezu?reviewedEventPeriod(input.event_start??b.start,input.event_end??b.end,data[L.deliveryDate],data[L.pickupDate]):null;
  const usageStart=period?period._inventory_usage_start:data[L.usageStart];
  const usageEnd=period?period._inventory_usage_end:data[L.usageEnd];
@@ -76,7 +79,7 @@ async function handler(req:NextRequest){const a=await inventoryAccess();if('erro
 
 
  if(tezu){data._inventory_usage_start=patch.start;data._inventory_usage_end=patch.end;}const keys=p.records.map(r=>r.booking.key!);Object.assign(data,{[L.eventBoothName]:patch.store,'担当者':staff.name,_inventory_external_staff:staff.external,_inventory_delivery_required:deliveryRequired,_inventory_pickup_required:pickupRequired,_inventory_confirmation_keys:keys});
- const arrangement=parseTransport(input.transport??b.transport);const detected=transportFromParsed(data);if(detected||b.transport||arrangement)data._inventory_transport={...b.transport,...detected,...arrangement,address:detected?.address??arrangement?.address??'',returnAddress:detected?.returnAddress??arrangement?.returnAddress};
+ const arrangement=parseActiveTransport(input.transport??b.transport,requirements);const detected=transportFromParsed(data);if(detected||b.transport||arrangement)data._inventory_transport=activeTransport({...b.transport,...detected,...arrangement,address:detected?.address??arrangement?.address??'',returnAddress:detected?.returnAddress??arrangement?.returnAddress},requirements);
  let candidates:InventoryRecord[]=p.records.map((r,i)=>({itemId:r.itemId,booking:{...r.booking,...patch,shippingBase:{from:patch.from,to:patch.to},key:`request:${body.id}:${i}`,id:body.id,group:`${body.id}:${i}`,kind:'request' as const,transport:transportFromParsed(data),managementNo:'',status:'hold'}})).map(r=>adminRecord(r));
 
  if(data._inventory_transport)(data._inventory_transport as any).confirmed=true;

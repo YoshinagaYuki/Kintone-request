@@ -1,3 +1,4 @@
+import {canChooseApplicationShipping} from "@/lib/inventory/application-shipping-access";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ApplicationPage } from "@/components/apply/application-page";
@@ -28,7 +29,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     return <main className="p-8">受付情報を取得できませんでした。時間をおいて再度お試しください。</main>;
   return (
     <ApplicationPage brand={category.data.name}>
-      <AllmightApplyForm
+      <AllmightApplyForm allowShippingChoice={await canChooseApplicationShipping({category:setting.data.category})}
         formTypeId={setting.data.category}
         productOptions={(items.data ?? []).map((i) => i.name)}
         submission={{ endpoint: "/api/business-applications", business }}

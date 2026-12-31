@@ -1,5 +1,13 @@
 "use client";
-import { DspHandover, useDspHandover } from "./dsp-handover";
+import {
+  ConfirmationOverview,
+  RegistrationHeading,
+  RegistrationMessage,
+  feesTotal,
+  type RegistrationSummary,
+} from "./confirmation-overview";
+import { activeTransport, type ShippingRequirements } from "@/lib/inventory/shipment-requirements";
+import { useDspHandover } from "./dsp-handover";
 import { ConfirmationArrangements } from "./confirmation-arrangements";
 import { parseTransport, type TransportInput } from "@/lib/inventory/shipping-policy";
 
@@ -17,6 +25,7 @@ type Data = {
   booking: LocalBooking;
   items: { id: string; name: string }[];
   staff: { id: string; name: string }[];
+  brand?: string;
   category: string;
 };
 export function LocalConfirmationForm({
@@ -34,6 +43,8 @@ export function LocalConfirmationForm({
   editRequest?: boolean;
   backToRequest?: boolean;
 }) {
+  const [choice, setChoice] = useState<ShippingRequirements>();
+  const [summary, setSummary] = useState<RegistrationSummary>();
   const [transport, setTransport] = useState<TransportInput>(
     applicationData?.booking.transport ?? { address: "" },
   );
@@ -85,40 +96,61 @@ export function LocalConfirmationForm({
     equipments = bookingLines(data.booking).flatMap((l) =>
       Array.from({ length: l.quantity }, () => data.items.find((i) => i.id === l.item_id)?.name ?? ""),
     );
+  const requirements = choice ?? {
+    deliveryRequired: !!data.booking.delivery_date,
+    pickupRequired: !!data.booking.pickup_date,
+  };
+  const numbers = bookingLines(data.booking).flatMap((l) =>
+    Array.from({ length: l.quantity }, (_, i) => l.numbers[i] ?? null),
+  );
+  const current = summary ?? {
+    store: data.booking.store_name,
+    staff: iv.companyStaffName ?? "",
+    start: data.booking.start_date,
+    end: data.booking.end_date,
+    delivery: data.booking.delivery_date ?? "",
+    pickup: data.booking.pickup_date ?? "",
+  };
   return (
-    <div className="space-y-3">
-      {!editRequest && (
-        <section className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm">
-          <h3 className="font-semibold text-indigo-950">
-            {applicationData ? "申請内容の確認・本登録" : "仮押さえから本登録"}
-          </h3>
-          <p className="mt-2 text-xs text-indigo-900">
-            申請情報を入力して本登録すると、管理番号を発行して配送管理へ連携します。機器番号は引き継ぎます。
-          </p>
-          <ul className="mt-2 text-xs">
-            {equipments.map((name, i) => (
-              <li key={i}>
-                {i + 1}. {name}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+    <div className="registration-sheet">
+      <ConfirmationOverview
+        brand={data.brand||"レンタル"}
+        heading={
+          editRequest ? "申請内容の編集" : applicationData ? "申請内容の確認・本登録" : "仮押さえから本登録"
+        }
+        lines={equipments.map((name, i) => ({ name, number: numbers[i] }))}
+        requirements={requirements}
+        summary={current}
+      />
       {error && (
         <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
           {error}
         </p>
       )}
       {error && data.booking.revision > 0 && <LocalShippingRetry id={data.booking.id} />}
-      <DspHandover editor={dsp} />
-      <ConfirmationArrangements value={transport} onChange={setTransport} />
-      <ApprovalFeeFields
-        localOnly
-        delivery={delivery}
-        rental={rental}
-        onDelivery={setDelivery}
-        onRental={setRental}
-      />
+      <section className="registration-logistics">
+        <RegistrationHeading />
+        <ConfirmationArrangements
+          value={transport}
+          onChange={setTransport}
+          requirements={requirements}
+          onRequirements={setChoice}
+          dates={current}
+          deferTime={editRequest && !data.booking.revision}
+        />
+        <RegistrationMessage editor={dsp} />
+      </section>
+      <section className="registration-billing">
+        <RegistrationHeading fees total={feesTotal(delivery, rental)} />
+        <ApprovalFeeFields
+          embedded
+          localOnly
+          delivery={delivery}
+          rental={rental}
+          onDelivery={setDelivery}
+          onRental={setRental}
+        />
+      </section>
       <AllmightApplyForm
         key={bookingKey}
         mode={editRequest ? "edit" : "create"}
@@ -128,19 +160,22 @@ export function LocalConfirmationForm({
         productOptions={data.items.map((i) => i.name)}
         initialValues={{
           ...iv,
-          operatorName: !applicationData && !editRequest && !data.booking.source_application_id &&
-            iv.skipApplicantContact ? data.operatorName : undefined,
+          operatorName:
+            !applicationData && !editRequest && !data.booking.source_application_id && iv.skipApplicantContact
+              ? data.operatorName
+              : undefined,
         }}
         inventory={{
           equipments,
           editRequest,
           backToRequest,
           staff: data.staff,
-          deliveryRequired: !!data.booking.delivery_date,
-          pickupRequired: !!data.booking.pickup_date,
+          ...requirements,
+          onSummaryChange: setSummary,
           onBack,
           onSubmit: async (payload) => {
-            parseTransport(transport, { deferTime: editRequest && !data.booking.revision });
+            const selectedTransport = activeTransport(transport, requirements);
+            parseTransport(selectedTransport, { deferTime: editRequest && !data.booking.revision });
             if (!(await dsp.persist())) throw Error("DSPへの共有事項を確認してください。");
             const pendingEdit = editRequest && !data.booking.revision;
             const r = await fetch(
@@ -155,7 +190,13 @@ export function LocalConfirmationForm({
                   review_revision: data.booking.review_revision,
                   source_application_id: data.booking.source_application_id,
                   booking_status: "registered",
-                  shared_payload: { ...payload, transport, delivery_fee: delivery, rental_fee: rental },
+                  shared_payload: {
+                    ...payload,
+                    transport: selectedTransport,
+                    shipping_requirements: requirements,
+                    delivery_fee: delivery,
+                    rental_fee: rental,
+                  },
                 }),
               },
             );

@@ -1,3 +1,5 @@
+import {hasShippingChoice} from "../inventory/confirmation-shipping";
+import {assertOmittedShipping,applyOmittedShipping} from "./omitted-shipping";
 import {loadRentalPricing} from '../allmight/price-catalog';
 import {approvedRentalTarget} from '../approval-fees';
 import {withoutMonthlyMetadata} from '../inventory/monthly-billing';
@@ -326,6 +328,11 @@ async function registerRequestInternal(
   try {
     const { record: app10Record } = await getRecord(appId, recordId);
     assertTransferredDates(expectedDates, app10Record, `手配管理(App${appId})`);
+    if ([10,49].includes(appId)&&hasShippingChoice(parsedData)) {
+      const expectedOmissions = {};
+      applyOmittedShipping(expectedOmissions,parsedData);
+      assertOmittedShipping(expectedOmissions,app10Record,appId);
+    }
     managementNo = String(app10Record[MANAGEMENT_NO_FIELD_APP10]?.value ?? "");
 
     if (!managementNo) {

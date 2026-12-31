@@ -1,4 +1,4 @@
-import {approvalShippingDates} from '@/lib/inventory/approval-shipping-dates';
+import {approvalShippingDates,shipmentCorrectionLabels} from '@/lib/inventory/approval-shipping-dates';
 import {resolveAdminStaff} from '@/lib/inventory/admin-staff';
 import {ensureStaffReview} from '@/lib/staff-review/server';
 import{approvalCorrections,correctionsSignature,selectedApprovalCorrections}from'@/lib/mail/approval-corrections';
@@ -6,7 +6,7 @@ import {approvedCompanyName} from '@/lib/company-portal/company-name';
 import {approvalFees} from '@/lib/approval-fees';
 import{applyCopyShipping}from'@/lib/inventory/copy-shipping';
 import{requestShipping}from'@/lib/inventory/request-shipping';
-import{parseTransport}from'@/lib/inventory/shipping-policy';
+import {activeTransport,parseActiveTransport,readShippingRequirements} from '@/lib/inventory/shipment-requirements';
 import {withInventorySheetPush} from "@/lib/inventory/sheet-push";
 import {tezukuruKitNames} from '@/lib/inventory/business';
 import {matchCapacityItem} from '@/lib/inventory/availability';
@@ -118,10 +118,18 @@ async function POSTHandler(
   if(extension.error)return NextResponse.json({error:'延長の状態を確認できません'},{status:503});
   if(copy.error)return NextResponse.json({error:'コピー申請の状態を確認できません'},{status:503});
   let shippingData:Record<string,unknown>|undefined;
+  let shippingCorrections:Record<string,string>={};
   if([10,49].includes(formType?.kintone_app_id??0)){
     try{
-      const transport=parseTransport(body.transport)??requestShipping({...request,management_no:null,approved_staff_name:null},formType!.kintone_app_id!)?.transport;
-      const currentShipping:Record<string,unknown>={...approvalShippingDates(request.parsed_data??{},body.shipping_dates,formType!.kintone_app_id!,!!extension.data,request.inventory_parent_request_id),...(transport?{_inventory_transport:transport}:{})};
+      const currentShipping:Record<string,unknown>={...approvalShippingDates(request.parsed_data??{},body.shipping_dates,formType!.kintone_app_id!,!!extension.data,request.inventory_parent_request_id)};
+      const existing=requestShipping({...request,pickup_cancelled:!!extension.data,management_no:null,approved_staff_name:null},formType!.kintone_app_id!);
+      const choice=readShippingRequirements(undefined,{
+        deliveryRequired:currentShipping._inventory_delivery_required!==false&&existing?.dates.deliveryRequired!==false,
+        pickupRequired:currentShipping._inventory_pickup_required!==false&&existing?.dates.pickupRequired!==false,
+      });
+      const transport=parseActiveTransport(body.transport,choice)??(existing?activeTransport(existing.transport,choice):undefined);
+      if(transport)currentShipping._inventory_transport=transport;
+      if (body.shipping_dates!==undefined && existing) shippingCorrections=shipmentCorrectionLabels(existing.dates,choice);
       shippingData=copy.data&&copy.data.state!=='cancelled'?applyCopyShipping(currentShipping,transport,currentShipping._inventory_delivery_required!==false,currentShipping._inventory_pickup_required!==false):currentShipping;
       const plan=requestShipping({...request,management_no:null,parsed_data:shippingData??null,approved_staff_name:null,approved_contents:body.contents??undefined},formType!.kintone_app_id!);
     }catch(e){return NextResponse.json({error:e instanceof Error?e.message:'配送日数を確認してください'},{status:400});}
@@ -129,7 +137,7 @@ async function POSTHandler(
   try{shippingData=approvalFees(shippingData??request.parsed_data??{},body);if([10,49].includes(formType?.kintone_app_id??0))shippingData=approvedCompanyName(shippingData,body.company_name);}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'費用を確認してください'},{status:400});}
   if(correctionHistory.error)return NextResponse.json({error:'訂正履歴を確認できませんでした。もう一度お試しください'},{status:503});
   const correctionData={...request.parsed_data,'担当者':request.company_staff_name_input??request.parsed_data?.['担当者']??'','氏名':request.applicant_name??'','電話番号':request.applicant_phone??'','メールアドレス':request.applicant_email??'','お客様からの要望':request.customer_requests??''};
-  const correctionRows=approvalCorrections(correctionData,correctionHistory.data??[],{...shippingData,...body.contents,...(body.delivery_fee!==undefined?{'配送費':body.delivery_fee}:{}),...(typeof body.staff_name==='string'&&body.staff_name?{'担当者':body.staff_name}:{})});
+  const correctionRows=approvalCorrections(correctionData,correctionHistory.data??[],{...shippingData,...body.contents,...shippingCorrections,...(body.delivery_fee!==undefined?{'配送費':body.delivery_fee}:{}),...(typeof body.staff_name==='string'&&body.staff_name?{'担当者':body.staff_name}:{})});
   // Internal hold promotion sends no applicant mail; there is no correction-mail selection to confirm.
   const internalSource=request.parsed_data?._inventory_skip_applicant_contact===true?await supabase.from('inventory_confirmation_sources').select('request_id').eq('request_id',id).limit(1).maybeSingle():null;
   if(internalSource?.error)return NextResponse.json({error:'社内本登録の保存元を確認できません'},{status:503});

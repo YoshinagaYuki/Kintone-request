@@ -1,4 +1,6 @@
 "use client";
+import { AdminShippingChoices } from "./shipping-choices";
+import { bothRequired } from "@/lib/inventory/shipment-requirements";
 import {salesLabel,salesMonth} from "@/lib/sales-month";
 import { phoneInputValue } from "@/components/apply/phone-input";
 import { applicantMode } from "@/lib/inventory/applicant-mode";
@@ -19,7 +21,8 @@ import { FormErrorSummary } from "./form-error-summary";
 
 import{parseApplicantRecipients}from'@/lib/email-recipients';
 
-import { useState, useId } from "react";
+import { useState, useId, useEffect } from "react";
+import type { RegistrationSummary } from "../admin/confirmation-overview";
 import { useRouter, usePathname } from "next/navigation";
 import {
   buildAllmightFmt,
@@ -84,7 +87,7 @@ export function AllmightApplyForm({
   draftKey, draftBaseline, onDraftDiscard,
   initialValues,
   baseUpdatedAt,
-  shippingRequirements,
+  allowShippingChoice=false,shippingRequirements,
   inventory,
 }: {
   formTypeId: string;
@@ -102,11 +105,13 @@ export function AllmightApplyForm({
   draftKey?: string;
   draftBaseline?: string;
   onDraftDiscard?:()=>void;
+  allowShippingChoice?:boolean;
   shippingRequirements?:{deliveryRequired:boolean;pickupRequired:boolean};
-  inventory?: {editRequest?:boolean;backToRequest?:boolean;equipments:string[];deliveryRequired:boolean;pickupRequired:boolean;staff:{id:string;name:string}[];onBack:()=>void;onSubmit:(payload:Record<string,unknown>)=>Promise<void>};
+  inventory?: {editRequest?:boolean;backToRequest?:boolean;equipments:string[];deliveryRequired:boolean;pickupRequired:boolean;staff:{id:string;name:string}[];onSummaryChange?:(value:RegistrationSummary)=>void;onBack:()=>void;onSubmit:(payload:Record<string,unknown>)=>Promise<void>};
 }) {
-  const deliveryRequired=inventory?.deliveryRequired??shippingRequirements?.deliveryRequired??true;
-  const pickupRequired=inventory?.pickupRequired??shippingRequirements?.pickupRequired??true;
+  const [requestedShipping,setRequestedShipping]=useState(bothRequired);
+  const adminChoice=!!allowShippingChoice&&!inventory&&mode==="create";
+  const {deliveryRequired,pickupRequired}=inventory??shippingRequirements??(adminChoice?requestedShipping:bothRequired);
   const [submissionId]=useState(()=>crypto.randomUUID());
   const router = useRouter();
   const pathname=usePathname();
@@ -145,14 +150,14 @@ export function AllmightApplyForm({
   const effectiveEquipments=lockedEquipment?inventory.equipments:equipments;
 
   // 配送
-  const [manualDeliveryDate, setDeliveryDate] = useState(iv.deliveryDate ?? "");
+  const [manualDeliveryDate, setDeliveryDate] = useState(() => iv.deliveryDate || (inventory && !deliveryRequired ? automaticShippingDay(iv.usageStart ?? "", -1) : ""));
   const [deliveryPostal, setDeliveryPostal] = useState(iv.deliveryPostal ?? "");
   const [deliveryAddress, setDeliveryAddress] = useState(iv.deliveryAddress ?? "");
   const [deliveryReceiver, setDeliveryReceiver] = useState(iv.deliveryReceiver ?? "");
   const [deliveryContact, setDeliveryContact] = useState(iv.deliveryContact ?? "");
 
   // 集荷
-  const [manualPickupDate, setPickupDate] = useState(iv.pickupDate ?? "");
+  const [manualPickupDate, setPickupDate] = useState(() => iv.pickupDate || (inventory && !pickupRequired ? automaticShippingDay(iv.usageEnd ?? "", 1) : ""));
   const [pickupPostal, setPickupPostal] = useState(iv.pickupPostal ?? "");
   const [pickupAddress, setPickupAddress] = useState(iv.pickupAddress ?? "");
   const [pickupReceiver, setPickupReceiver] = useState(iv.pickupReceiver ?? "");
@@ -161,8 +166,8 @@ export function AllmightApplyForm({
   const {changeUsageDate,changeShippingDate}=useRentalDateChanges(
     [usageStart,setUsageStart],[usageEnd,setUsageEnd],[manualDeliveryDate,setDeliveryDate],[manualPickupDate,setPickupDate]);
   const lockShippingDates=!inventory&&mode!=='edit';
-  const deliveryDate=lockShippingDates?automaticShippingDay(usageStart,-1):manualDeliveryDate;
-  const pickupDate=lockShippingDates?automaticShippingDay(usageEnd,1):manualPickupDate;
+  const deliveryDate=deliveryRequired?(lockShippingDates?automaticShippingDay(usageStart,-1):manualDeliveryDate):"";
+  const pickupDate=pickupRequired?(lockShippingDates?automaticShippingDay(usageEnd,1):manualPickupDate):"";
 
   // 「配送情報と同じ」(集荷の 郵便番号/住所/受領者/連絡先 を配送から反映。日付は連動しない)
   const [sameAsDelivery, setSameAsDelivery] = useState(false);
@@ -181,10 +186,24 @@ export function AllmightApplyForm({
 
   // 集荷の実効値(「配送情報と同じ」時は配送の値を使用。チェックOFF時は個別入力値)。
   // ※ 個別入力値(pickup*)は保持したまま(チェック解除で元の入力が消えない)。
-  const effPickupPostal = sameAsDelivery ? deliveryPostal : pickupPostal;
-  const effPickupAddress = sameAsDelivery ? deliveryAddress : pickupAddress;
-  const effPickupReceiver = sameAsDelivery ? deliveryReceiver : pickupReceiver;
-  const effPickupContact = sameAsDelivery ? deliveryContact : pickupContact;
+  const onSummaryChange = inventory?.onSummaryChange;
+  useEffect(() => {
+    onSummaryChange?.({store:eventBooth, staff:companyStaffName, start:usageStart, end:usageEnd, delivery:deliveryDate, pickup:pickupDate});
+  }, [onSummaryChange, eventBooth, companyStaffName, usageStart, usageEnd, deliveryDate, pickupDate]);
+
+  // If the delivery leg is removed, its shared pickup address becomes separately editable.
+  useEffect(() => {
+    if (deliveryRequired || !sameAsDelivery) return;
+    setPickupPostal(deliveryPostal);
+    setPickupAddress(deliveryAddress);
+    setPickupReceiver(deliveryReceiver);
+    setPickupContact(deliveryContact);
+    setSameAsDelivery(false);
+  }, [deliveryRequired, sameAsDelivery, deliveryPostal, deliveryAddress, deliveryReceiver, deliveryContact]);
+  const effPickupPostal = deliveryRequired && sameAsDelivery ? deliveryPostal : pickupPostal;
+  const effPickupAddress = deliveryRequired && sameAsDelivery ? deliveryAddress : pickupAddress;
+  const effPickupReceiver = deliveryRequired && sameAsDelivery ? deliveryReceiver : pickupReceiver;
+  const effPickupContact = deliveryRequired && sameAsDelivery ? deliveryContact : pickupContact;
 
   function updateEquipment(i: number, v: string) {
     setEquipments((prev) => prev.map((e, idx) => (idx === i ? v : e)));
@@ -297,16 +316,16 @@ export function AllmightApplyForm({
       usageStart,
       usageEnd,
       deliveryDate,
-      deliveryPostal,
-      deliveryAddress,
-      deliveryReceiver,
-      deliveryContact,
+      deliveryPostal: deliveryRequired ? deliveryPostal : "",
+      deliveryAddress: deliveryRequired ? deliveryAddress : "",
+      deliveryReceiver: deliveryRequired ? deliveryReceiver : "",
+      deliveryContact: deliveryRequired ? deliveryContact : "",
       pickupDate,
       // 集荷は実効値(「配送情報と同じ」時はコピー後の実際の値をFMTへ含める)
-      pickupPostal: effPickupPostal,
-      pickupAddress: effPickupAddress,
-      pickupHandover: effPickupReceiver,
-      pickupContact: effPickupContact,
+      pickupPostal: pickupRequired ? effPickupPostal : "",
+      pickupAddress: pickupRequired ? effPickupAddress : "",
+      pickupHandover: pickupRequired ? effPickupReceiver : "",
+      pickupContact: pickupRequired ? effPickupContact : "",
       slipTo,
       slipCc,
       emergencyName,
@@ -321,6 +340,7 @@ export function AllmightApplyForm({
       form_type_id: formTypeId,
       raw_text: rawText,
       structured: true,
+      ...(adminChoice&&(!deliveryRequired||!pickupRequired)?{shipping_requirements:requestedShipping}:{}),
       applicant_name: (operator || applicantName).trim(),
       skip_applicant_contact: omitApplicantContact,
       applicant_phone: omitApplicantContact ? "" : applicantPhone.trim(),
@@ -382,7 +402,7 @@ export function AllmightApplyForm({
   const req = <span className="text-red-600">*</span>;
   const filledCount = validEquipments(effectiveEquipments).length;
 
-  const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,applicantName,applicantPhone,applicantEmail,applicantCc,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,applicantCc:setApplicantCc,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
+  const draft=useFormDraft(draftKey??`application:allmight-apply-form:${pathname}:${requestId??(formTypeId)}`,{requestedShipping,approvedDeliveryFee,approvedRentalFee,billingSplit,billingParts,externalStaff,applicantName,applicantPhone,applicantEmail,applicantCc,companyStaffName,agencyName,eventBooth,billingMonth,shippingFee,usageStart,usageEnd,equipments,manualDeliveryDate,deliveryPostal,deliveryAddress,deliveryReceiver,deliveryContact,manualPickupDate,pickupPostal,pickupAddress,pickupReceiver,pickupContact,sameAsDelivery,slipTo,slipCc,emergencyName,emergencyPhone,customerRequests},{requestedShipping:setRequestedShipping,approvedDeliveryFee:setApprovedDeliveryFee,approvedRentalFee:setApprovedRentalFee,billingSplit:setBillingSplit,billingParts:setBillingParts,externalStaff:setExternalStaff,applicantName:setApplicantName,applicantPhone:setApplicantPhone,applicantEmail:setApplicantEmail,applicantCc:setApplicantCc,companyStaffName:setCompanyStaffName,agencyName:setAgencyName,eventBooth:setEventBooth,billingMonth:setBillingMonth,shippingFee:setShippingFee,usageStart:setUsageStart,usageEnd:setUsageEnd,equipments:setEquipments,manualDeliveryDate:setDeliveryDate,deliveryPostal:setDeliveryPostal,deliveryAddress:setDeliveryAddress,deliveryReceiver:setDeliveryReceiver,deliveryContact:setDeliveryContact,manualPickupDate:setPickupDate,pickupPostal:setPickupPostal,pickupAddress:setPickupAddress,pickupReceiver:setPickupReceiver,pickupContact:setPickupContact,sameAsDelivery:setSameAsDelivery,slipTo:setSlipTo,slipCc:setSlipCc,emergencyName:setEmergencyName,emergencyPhone:setEmergencyPhone,customerRequests:setCustomerRequests},true,draftBaseline??baseUpdatedAt??'');
   if(savedEditJob)return <div className="mt-6 space-y-3"><p role="alert" className="text-sm text-rose-800">{errors.join(' / ')}</p><RegisteredEditRetry jobId={savedEditJob} onComplete={()=>{draft.clear();router.push(`/admin/requests/${requestId}`);router.refresh();}}/></div>;
   return (
     <form onSubmit={handleSubmit} className="application-form mt-6 space-y-6"><DraftNotice draft={{...draft,discard:()=>{if(draft.discard())onDraftDiscard?.();}}}/><fieldset disabled={submitting||!!savedEditJob} className="min-w-0 space-y-6">{mode==='edit'&&!inventory&&iv.monthlyBilling&&requestId&&<MonthlyBillingManager requestId={requestId}/>} {mode==='edit'&&!inventory&&!iv.monthlyBilling&&<ApprovalFeeFields delivery={approvedDeliveryFee} rental={approvedRentalFee} onDelivery={setApprovedDeliveryFee} onRental={setApprovedRentalFee}/>}
@@ -402,10 +422,10 @@ export function AllmightApplyForm({
         "配送の受領者氏名": fieldId("deliveryReceiver"),
         "配送の連絡先": fieldId("deliveryContact"),
         "集荷日付": fieldId("pickupDate"),
-        "集荷の郵便番号": fieldId(sameAsDelivery ? "deliveryPostal" : "effPickupPostal"),
-        "集荷先住所": fieldId(sameAsDelivery ? "deliveryAddress" : "effPickupAddress"),
-        "集荷の受領者氏名": fieldId(sameAsDelivery ? "deliveryReceiver" : "effPickupReceiver"),
-        "集荷の連絡先": fieldId(sameAsDelivery ? "deliveryContact" : "effPickupContact"),
+        "集荷の郵便番号": fieldId(deliveryRequired && sameAsDelivery ? "deliveryPostal" : "effPickupPostal"),
+        "集荷先住所": fieldId(deliveryRequired && sameAsDelivery ? "deliveryAddress" : "effPickupAddress"),
+        "集荷の受領者氏名": fieldId(deliveryRequired && sameAsDelivery ? "deliveryReceiver" : "effPickupReceiver"),
+        "集荷の連絡先": fieldId(deliveryRequired && sameAsDelivery ? "deliveryContact" : "effPickupContact"),
         "要望・連絡事項": fieldId("customerRequests"),
         "イベントブース": fieldId("eventBooth"),
         "利用開始日": fieldId("usageStart"),
@@ -438,9 +458,9 @@ export function AllmightApplyForm({
           </div>
           </>}
               <div>
-            <label htmlFor={fieldId("companyStaffName")} className={labelClass}>弊社担当者氏名 {req}</label>
-            {inventory?<StaffNameField label="弊社担当者氏名" value={companyStaffName} external={externalStaff} onExternalChange={setExternalStaff} onChange={setCompanyStaffName} options={inventory.staff.map(s=>s.name)}/>:<input type="text" id={fieldId("companyStaffName")} value={companyStaffName} onChange={(e) => setCompanyStaffName(e.target.value)} maxLength={100} placeholder="例：吉永、田中、山田太郎" className={inputClass} />}
-            <p className="mt-1 text-xs text-gray-500">ご案内したユニティの担当者名を入力してください。お客様ご自身の名前とは別です。</p>
+            {!inventory&&<label htmlFor={fieldId("companyStaffName")} className={labelClass}>弊社担当者氏名 {req}</label>}
+            {inventory?<StaffNameField inputId={fieldId("companyStaffName")} label="案件担当者" value={companyStaffName} external={externalStaff} onExternalChange={setExternalStaff} onChange={setCompanyStaffName} options={inventory.staff.map(s=>s.name)}/>:<input type="text" id={fieldId("companyStaffName")} value={companyStaffName} onChange={(e) => setCompanyStaffName(e.target.value)} maxLength={100} placeholder="例：吉永、田中、山田太郎" className={inputClass} />}
+            {!inventory&&<p className="mt-1 text-xs text-gray-500">ご案内したユニティの担当者名を入力してください。お客様ご自身の名前とは別です。</p>}
           </div>
         </div>
       </section>
@@ -460,7 +480,7 @@ export function AllmightApplyForm({
         </div>
       </section>
 
-      <UsagePeriodFields fieldId={fieldId} start={usageStart} end={usageEnd} onDate={changeUsageDate} automatic={lockShippingDates}/>
+      <UsagePeriodFields deliveryRequired={deliveryRequired} pickupRequired={pickupRequired} fieldId={fieldId} start={usageStart} end={usageEnd} onDate={changeUsageDate} automatic={lockShippingDates}/>
 
       <BillingPreferenceFields allowSplit={!lockedEquipment} start={usageStart} end={usageEnd} month={billingMonth} onMonth={setBillingMonth} enabled={billingSplit} onEnabled={setBillingSplit} rows={billingParts} onChange={setBillingParts} id={fieldId('billingMonth')}/>
 
@@ -474,6 +494,7 @@ export function AllmightApplyForm({
         }))}
       />
 
+      {adminChoice&&<AdminShippingChoices value={requestedShipping} onChange={setRequestedShipping}/>}
       <RentalShippingFields fieldId={fieldId} locked={lockShippingDates} optional={optionalShippingDetails}
         same={sameAsDelivery} onSame={setSameAsDelivery} pickupNameId="effPickupReceiver"
         delivery={{required:deliveryRequired,date:[deliveryDate,v=>changeShippingDate("delivery",v)],postal:[deliveryPostal,setDeliveryPostal],

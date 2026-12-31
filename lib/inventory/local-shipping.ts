@@ -61,10 +61,10 @@ export function localShippingRecord(
       kind === "delivery" ? "納品_時間" : "集荷_時刻",
       required && d[`${kind}_arrangement`] === "charter" ? d[`${kind}_time`] : "",
     );
-    set(`${prefix}_住所`, d[`${kind}_address`]);
-    set(`${prefix}_担当者`, d[`${kind}_recipient`]);
-    set(`${prefix}_電話番号`, d[`${kind}_phone`]);
-    set(kind === "delivery" ? "郵便番号" : "郵便番号_0", d[`${kind}_postal`]);
+    set(`${prefix}_住所`, date ? d[`${kind}_address`] : "");
+    set(`${prefix}_担当者`, date ? d[`${kind}_recipient`] : "");
+    set(`${prefix}_電話番号`, date ? d[`${kind}_phone`] : "");
+    set(kind === "delivery" ? "郵便番号" : "郵便番号_0", date ? d[`${kind}_postal`] : "");
   }
   return record;
 }
